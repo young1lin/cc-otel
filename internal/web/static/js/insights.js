@@ -47,7 +47,6 @@ export function ensureInsightsBar() {
     `;
     anchor.insertAdjacentElement('afterend', bar);
 
-    ensureInsightsModal();
     document.getElementById('insights-details-btn')?.addEventListener('click', () => openInsightsModal());
 }
 
@@ -59,93 +58,14 @@ export function setInsightsVisible(show) {
     if (!show) closeInsightsModal();
 }
 
-function ensureInsightsModal() {
-    if (state.insightsModal) return;
-    const backdrop = document.createElement('div');
-    backdrop.className = 'modal-backdrop';
-    backdrop.id = 'insights-modal';
-    backdrop.style.display = 'none';
-    backdrop.setAttribute('aria-hidden', 'true');
-    backdrop.innerHTML = `
-        <div class="modal insights-modal" role="dialog" aria-modal="true" aria-labelledby="insights-title">
-            <div class="modal-header">
-                <div class="modal-title" id="insights-title">Insights</div>
-                <div class="insights-controls" role="group" aria-label="Insights controls">
-                    <select class="insights-select" id="insights-metric">
-                        <option value="tokens">Tokens</option>
-                        <option value="cost">Cost</option>
-                        <option value="reqs">Reqs</option>
-                    </select>
-                    <select class="insights-select" id="insights-model">
-                        <option value="">All models</option>
-                    </select>
-                </div>
-                <button type="button" class="modal-close" id="insights-close" title="Close">×</button>
-            </div>
-            <div class="modal-body">
-                <div class="insights-grid">
-                    <div class="insights-card">
-                        <div class="insights-card-k">Top model (range total, current metric)</div>
-                        <div class="insights-card-v mono" id="ins-top-summary">—</div>
-                        <div class="insights-card-sub mono" id="ins-top-alt">—</div>
-                    </div>
-                    <div class="insights-card">
-                        <div class="insights-card-k">Active days</div>
-                        <div class="insights-card-v mono" id="ins-active-days-summary">—</div>
-                        <details class="insights-days-details">
-                            <summary class="insights-days-summary">Show dates</summary>
-                            <div class="mono insights-days-list" id="ins-active-days-list">—</div>
-                        </details>
-                        <div class="insights-card-sub">Only days with data are counted in Avg/day.</div>
-                    </div>
-                </div>
-                <div class="insights-table-wrap">
-                    <div class="insights-table-title">Daily ranking</div>
-                    <table class="insights-table">
-                        <thead>
-                            <tr>
-                                <th>Date</th>
-                                <th>Top1</th>
-                                <th>Selected model rank</th>
-                                <th>Selected model value</th>
-                                <th>Selected model share</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ins-daily-rank-tbody"></tbody>
-                    </table>
-                </div>
-                <div class="insights-table-wrap">
-                    <div class="insights-table-title">Model share (Top 10)</div>
-                    <table class="insights-table">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Model</th>
-                                <th>Value</th>
-                                <th>Share</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ins-model-share-tbody"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(backdrop);
-    state.insightsModal = backdrop;
-
-    document.getElementById('insights-close')?.addEventListener('click', closeInsightsModal);
-    backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) closeInsightsModal();
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && state.insightsModal?.style.display !== 'none') closeInsightsModal();
+function selectMetric(metric) {
+    document.querySelectorAll('#insights-metric button').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.insMetric === metric));
     });
 }
 
 function openInsightsModal() {
-    ensureInsightsModal();
-    openPopoverFn(state.insightsModal, null);
+    openPopoverFn(state.insightsModal, document.getElementById('insights-details-btn'));
     if (state.insightsData) renderInsightsDetails();
 }
 
@@ -448,9 +368,10 @@ function renderUsageCalendar(days, from, to) {
 function renderInsightsDetails() {
     const insightsData = state.insightsData;
     if (!insightsData) return;
-    const metricSel = document.getElementById('insights-metric');
+    const metricSel = document.querySelector('#insights-metric [aria-pressed="true"]');
     const modelSel = document.getElementById('insights-model');
-    const metric = metricSel?.value || 'tokens';
+    const metric = metricSel?.dataset.insMetric || 'tokens';
+    document.querySelectorAll('.ins-value').forEach(th => { th.textContent = metricSel.textContent; });
     const key = metricKey(metric);
     const selectedModel = modelSel?.value || '';
 
@@ -461,10 +382,10 @@ function renderInsightsDetails() {
     const topSummary = document.getElementById('ins-top-summary');
     const topAlt = document.getElementById('ins-top-alt');
     if (topSummary) {
-        topSummary.textContent = `${metric} ${top.model}`;
+        topSummary.textContent = top.model;
     }
     if (topAlt) {
-        topAlt.textContent = `total=${fmtMetricValue(metric, top.value)} · share=${Number.isFinite(share) ? share.toFixed(1) + '%' : '—'}`;
+        topAlt.textContent = `${fmtMetricValue(metric, top.value)} · ${Number.isFinite(share) ? share.toFixed(1) + '% of total' : '—'}`;
     }
 
     const activeEl = document.getElementById('ins-active-days-list');
@@ -474,7 +395,7 @@ function renderInsightsDetails() {
         const n = insightsData.activeDates.length;
         const first = insightsData.activeDates[0];
         const last = insightsData.activeDates[n - 1];
-        activeSummaryEl.textContent = n ? `${n} days · ${first} → ${last}` : '—';
+        activeSummaryEl.textContent = n ? `${n} · ${first}${last === first ? '' : ' → ' + last}` : '—';
     }
 
     const dailyTbody = document.getElementById('ins-daily-rank-tbody');
@@ -618,24 +539,14 @@ export async function loadInsights(from, to) {
             dates,
         };
 
-        const metricSel = document.getElementById('insights-metric');
         const modelSel = document.getElementById('insights-model');
-        if (metricSel) metricSel.value = (state.chartMetric === 'requests') ? 'reqs' : (state.chartMetric === 'cost' ? 'cost' : 'tokens');
+        if (!state.insightsModal?.open) selectMetric(metricKey(state.chartMetric));
 
         if (modelSel) {
             const current = modelSel.value;
-            modelSel.innerHTML = '<option value="">All models</option>' +
+            modelSel.innerHTML = '<option value="">Daily leader</option>' +
                 models.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
             if (models.includes(current)) modelSel.value = current;
-        }
-
-        if (metricSel && !metricSel.dataset.bound) {
-            metricSel.addEventListener('change', renderInsightsDetails);
-            metricSel.dataset.bound = '1';
-        }
-        if (modelSel && !modelSel.dataset.bound) {
-            modelSel.addEventListener('change', renderInsightsDetails);
-            modelSel.dataset.bound = '1';
         }
 
         renderInsightsDetails();
@@ -651,6 +562,14 @@ export function initInsightsModal(opts = {}) {
     openPopoverFn  = opts.openPopover  || (() => {});
     closePopoverFn = opts.closePopover || (() => {});
     selectDateFn   = opts.onSelectDate || (() => {});
+    state.insightsModal = document.getElementById('insights-modal');
+    document.getElementById('insights-close').addEventListener('click', closeInsightsModal);
+    document.getElementById('insights-model').addEventListener('change', renderInsightsDetails);
+    document.getElementById('insights-metric').addEventListener('click', event => {
+        const button = event.target.closest('[data-ins-metric]');
+        if (!button) return;
+        selectMetric(button.dataset.insMetric);
+        renderInsightsDetails();
+    });
     ensureInsightsBar();
-    ensureInsightsModal();
 }

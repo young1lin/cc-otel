@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CC-OTEL UI · Model filters</title>
+    <link rel="stylesheet" href="example.css">
+    <link rel="stylesheet" href="select.css">
+    <script src="select.js" defer></script>
+</head>
+<body class="sample">
+    <main>
+        <header class="lab">
+            <h1>CC-OTEL <span>Model filters</span></h1>
+            <button type="button" id="theme">Light mode</button>
+        </header>
+        <div class="demo-options">
+            <span>Selection mode</span>
+            <div class="segments" role="group" aria-label="Selection mode">
+                <button type="button" aria-pressed="false" id="single">Single</button>
+                <button type="button" aria-pressed="true" id="multiple">Multiple</button>
+            </div>
+        </div>
+        <section class="usage" aria-labelledby="heading">
+            <div class="toolbar">
+                <h2 id="heading">Usage by model</h2>
+                <div class="model-picker" id="picker">
+                    <div class="field">
+                        <svg class="lens" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/>
+                        </svg>
+                        <input id="filter" role="combobox" aria-label="Filter by model"
+                            aria-autocomplete="list" aria-controls="models" aria-expanded="false"
+                            aria-describedby="selection" autocomplete="off" spellcheck="false" readonly>
+                        <button type="button" class="chevron" aria-label="Toggle model list" tabindex="-1">
+                            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="m4 6 4 4 4-4"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="options" hidden>
+                        <div id="models" role="listbox" aria-label="Models" aria-multiselectable="true"></div>
+                        <div id="empty" role="status" hidden>No matches</div>
+                    </div>
+                </div>
+            </div>
+            <table aria-labelledby="heading">
+                <thead><tr><th scope="col">Model</th><th scope="col">Requests</th><th scope="col">Tokens</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
+        <p class="caption" id="selection" role="status"></p>
+        <p class="caption">Sample data · Use ↑ and ↓ to move, Enter to select and Esc to close.</p>
+    </main>
+</body>
+</html>

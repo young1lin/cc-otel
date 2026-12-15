@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { state } from '../js/state.js';
-import { buildBarTooltip, makeTokenBarColor } from '../js/chart-main.js';
+import { buildBarTooltip, makeTokenBarColor, loadChart } from '../js/chart-main.js';
 
 test('Codex chart tooltip renders Cache Create', () => {
     state.source = 'codex';
@@ -103,4 +103,52 @@ test('makeTokenBarColor falls back to a flat color when the datum carries no raw
         assert.equal(typeof makeTokenBarColor('m')({ data: 0 }), 'string');
         assert.equal(typeof makeTokenBarColor('m')({}), 'string');
     } finally { state.chartMetric = prevMetric; }
+});
+
+test('main chart isolates one model, preserves live zoom and resets stale selections', async (t) => {
+    const saved = { ...state };
+    const { document, fetch, requestAnimationFrame } = globalThis;
+    t.after(() => {
+        Object.assign(state, saved);
+        Object.assign(globalThis, { document, fetch, requestAnimationFrame });
+    });
+    const chartEl = { style: {}, clientWidth: 900 };
+    const reset = { style: {} };
+    globalThis.document = { getElementById: id => id === 'main-legend-all-btn' ? reset : chartEl };
+    globalThis.requestAnimationFrame = fn => fn();
+    let models = ['first', 'second'];
+    globalThis.fetch = async () => ({
+        ok: true,
+        json: async () => ({ data: models.flatMap(model => Array.from({ length: 16 }, (_, i) => ({
+            date: '2026-11-' + String(i + 1).padStart(2, '0'), model, request_count: 1,
+        }))) }),
+    });
+    let option;
+    state.mainLegendFocus = null;
+    state.mainChart = {
+        setOption(value) { option = value; },
+        getOption() { return { dataZoom: [{ start: 8, end: 90 }] }; },
+        resize() {},
+        off(event) { delete this[event]; },
+        on(event, fn) { this[event] = fn; },
+    };
+    await loadChart();
+    const click = name => state.mainChart.legendselectchanged({ name });
+    click('second');
+    assert.deepEqual(option.legend.selected, { first: false, second: true });
+    await loadChart({ live: true });
+    assert.deepEqual(option.legend.selected, { first: false, second: true });
+    assert.equal(option.animation, false);
+    assert.equal(option.dataZoom[0].start, 8);
+    assert.equal(option.dataZoom[0].end, 90);
+    click('second');
+    assert.deepEqual(option.legend.selected, { first: true, second: true });
+    click('first');
+    reset.onclick();
+    assert.deepEqual(option.legend.selected, { first: true, second: true });
+    click('second');
+    models = ['first'];
+    await loadChart();
+    assert.deepEqual(option.legend.selected, { first: true });
+    assert.equal(reset.style.display, 'none');
 });

@@ -345,12 +345,6 @@ export function initPanelRate() {
         state.rateBucket = normalizeBucket(parseInt(value, 10));
         loadRate();
     });
-    document.getElementById('rate-legend-all-btn')?.addEventListener('click', () => {
-        if (state.rateChart) {
-            const names = (state.rateChart.getOption().series || []).map(s => s.name).filter(Boolean);
-            rateLegendFocus.clear(state.rateChart, names);
-        }
-    });
     document.getElementById('rate-refresh-btn')?.addEventListener('click', () => loadRate());
 
 }

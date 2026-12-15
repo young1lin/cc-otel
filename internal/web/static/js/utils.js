@@ -1,5 +1,10 @@
 import { state } from './state.js';
 
+export function fmtCount(value, singular, plural = singular + 's') {
+    const count = Number(value || 0);
+    return count.toLocaleString() + ' ' + (count === 1 ? singular : plural);
+}
+
 export function fmtNum(n) {
     if (n == null || isNaN(n)) return '0';
     // Rounding can push a value across the next unit boundary

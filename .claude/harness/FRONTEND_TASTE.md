@@ -4,6 +4,10 @@ This file is the authoritative visual taste guide for the CC-OTEL frontend.
 Read it completely before designing, implementing, changing, or reviewing any
 frontend work.
 
+For implementation and review, use the [CC-OTEL UI skill](../../.agents/skills/cc-otel-ui/SKILL.md)
+to translate this guide into component sizes, state transitions, working examples
+and visual checks. Adapt the examples to the task.
+
 ## Product Character
 
 CC-OTEL should feel like a focused macOS system utility: calm, compact,
@@ -115,9 +119,34 @@ All controls should look native to CC-OTEL, not native to the browser.
 ### Inputs and menus
 
 - Style inputs and closed selects to match surrounding surfaces.
-- If an operating-system popup cannot match the interface and the mismatch is
-  prominent, use an accessible custom popover as already done for Token Rate.
 - Menus use compact rows, clear selected state, and one restrained shadow.
+
+### Searchable selects and multi-select filters
+
+Use the Request Log model filter as the visual reference. See the
+[select specification](../../.agents/skills/cc-otel-ui/references/ui-spec.md#select-menus)
+and [interactive examples](../../.agents/skills/cc-otel-ui/assets/select.html).
+
+- **One visible field.** Typing replaces the current label in the same slot.
+  Keep the height, width, baseline and chevron fixed. Never stack a second
+  search box above or below the selected value.
+- Model and client lists with more than seven entries open with inline search.
+  Short lists and time buckets open directly. Keep the options in a scrollable
+  list with up to eight full rows. Anchor the field as results change.
+- Match both edges of the list to the searchable field. Use zero gap, square
+  corners at the join, one hairline divider and rounded outer corners.
+  Mirror the join when opening upward. Narrow fields can use a wider list
+  to keep long names legible within the viewport.
+- Use a neutral highlight for keyboard or pointer navigation and a trailing
+  checkmark for every selected row. Model dots follow the chart palette.
+  Selection stays legible without color.
+- Preserve the filter contract. Single-select commits one value and closes.
+  When multiple values are supported, toggle membership and keep the list
+  open. Show the unfiltered label, one name or a count in the closed field.
+  Keep the toolbar one line high. An “All” reset clears the filter.
+- Search only changes the visible options. Preserve choices across queries
+  and live updates. Escape closes the list first and restores focus. Verify
+  keyboard selection, empty results, both themes and narrow viewports.
 
 ## Icons
 

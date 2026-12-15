@@ -2,6 +2,7 @@ import {
     uploadDatabase, loadDatabaseImportStatus,
     startDatabaseImport, deleteDatabaseImport,
 } from './api.js';
+import { fmtCount } from './utils.js';
 
 export function formatImportBytes(value) {
     const n = Math.max(0, Number(value) || 0);
@@ -22,7 +23,7 @@ export function importPollDelay(job) {
 }
 
 export function viewForImportJob(job) {
-    if (!job) return { panel: 'empty', primaryAction: 'choose', primaryLabel: 'Choose database' };
+    if (!job) return { panel: 'empty', primaryAction: '', primaryLabel: '' };
     if (job.state === 'ready') {
         return { panel: 'ready', primaryAction: 'start', primaryLabel: 'Start merge' };
     }
@@ -46,7 +47,6 @@ const local = {
     uploadController: null,
     pollTimer: null,
     notifiedResult: '',
-    modalOpen: false,
 };
 
 function setText(element, value) {
@@ -176,7 +176,9 @@ function renderJob(elements, job) {
         setText(elements.resultTitle, 'Import complete');
         setText(
             elements.resultMessage,
-            `${result.inserted_rows || 0} rows added · ${result.duplicate_rows || 0} duplicates kept from the main database · ${result.verified_identities || 0} identities verified`,
+            fmtCount(result.inserted_rows, 'row') + ' added · '
+                + fmtCount(result.duplicate_rows, 'duplicate') + ' kept from the main database · '
+                + fmtCount(result.verified_identities, 'identity', 'identities') + ' verified',
         );
     } else {
         setText(elements.resultIcon, '!');
@@ -259,14 +261,13 @@ export function initDatabaseImport({ openPopover, closePopover, onImported = () 
     };
 
     const open = async () => {
-        local.modalOpen = true;
         openPopover(modal, button);
         setImportTab('db'); // predictable: every open starts on Database
+        tabButtons[0].focus();
         render(elements);
         await restore();
     };
     const close = () => {
-        local.modalOpen = false;
         closePopover(modal);
     };
 
@@ -373,30 +374,34 @@ export function initDatabaseImport({ openPopover, closePopover, onImported = () 
     button.addEventListener('click', open);
     document.getElementById('database-import-close')?.addEventListener('click', close);
 
-    // Source tabs (Database / Cursor). The modal is owned here, so the tab
-    // controller lives here too; the Cursor pane's own module keeps its card
-    // logic and notices pane switches through the modal MutationObserver it
-    // already runs. No cross-module API needed.
-    const tabButtons = modal.querySelectorAll('.dbi-tab');
+    const tabButtons = Array.from(modal.querySelectorAll('.dbi-tab'));
     const setImportTab = (name) => {
         tabButtons.forEach((tab) => {
             const active = tab.dataset.dbiTab === name;
-            tab.classList.toggle('active', active);
+            tab.tabIndex = active ? 0 : -1;
             tab.setAttribute('aria-selected', active ? 'true' : 'false');
+            document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
         });
-        document.getElementById('dbi-pane-db')?.toggleAttribute('hidden', name !== 'db');
-        document.getElementById('dbi-pane-cursor')?.toggleAttribute('hidden', name !== 'cursor');
+        modal.querySelector('.modal-body').scrollTop = 0;
     };
-    tabButtons.forEach((tab) =>
-        tab.addEventListener('click', () => setImportTab(tab.dataset.dbiTab)));
-    modal.addEventListener('click', (event) => {
-        if (event.target === modal) close();
-    });
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && local.modalOpen) close();
+    tabButtons.forEach((tab, index) => {
+        tab.addEventListener('click', () => setImportTab(tab.dataset.dbiTab));
+        tab.addEventListener('keydown', (event) => {
+            const count = tabButtons.length;
+            const next = {
+                ArrowLeft: (index + count - 1) % count,
+                ArrowRight: (index + 1) % count,
+                Home: 0,
+                End: count - 1,
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            setImportTab(tabButtons[next].dataset.dbiTab);
+            tabButtons[next].focus();
+        });
     });
     input.addEventListener('change', () => beginUpload(input.files));
-    elements.drop?.addEventListener('click', () => input.click());
+    elements.drop?.addEventListener('click', () => runAction('choose'));
     for (const eventName of ['dragenter', 'dragover']) {
         elements.drop?.addEventListener(eventName, (event) => {
             event.preventDefault();

@@ -1,0 +1,4 @@
+interface:
+  display_name: "CC-OTEL UI"
+  short_description: "Build and review compact, theme-aware dashboard UI"
+  default_prompt: "Use $cc-otel-ui to refine this dashboard interaction, preserve its data behavior, and verify light, dark, and narrow layouts."

@@ -3,6 +3,7 @@ import { fmtTime } from './utils.js';
 import { loadStatusData } from './api.js';
 
 let onUpdate    = () => {};
+let refreshDelay = () => 500;
 let openPopover = () => {};
 let closePopover = () => {};
 
@@ -16,7 +17,7 @@ let refreshPending = false;
 
 function scheduleRefresh() {
     if (state.sseRefreshTimer) return;
-    state.sseRefreshTimer = setTimeout(runScheduledRefresh, 500);
+    state.sseRefreshTimer = setTimeout(runScheduledRefresh, refreshDelay());
 }
 
 async function runScheduledRefresh() {
@@ -75,24 +76,34 @@ export function setStatus(ok) {
     if (label) label.textContent = ok ? 'live' : 'offline';
 }
 
+function renderStatus(s) {
+    const setHealth = (id, ok, good, bad) => {
+        const el = document.getElementById(id);
+        el.dataset.health = ok == null ? 'unknown' : ok ? 'ok' : 'error';
+        el.textContent = ok == null ? 'Unavailable' : ok ? good : bad;
+    };
+    const count = s?.sse_clients;
+    const clients = count == null ? '' : ` · ${count} ${count === 1 ? 'client' : 'clients'}`;
+    setHealth('st-sse', state.sseConnected, 'Connected' + clients, 'Disconnected');
+    setHealth('st-db', s?.db_ok, 'Connected', 'Error');
+    setHealth('st-otel', s?.otel_receiver_listening, 'Listening', 'Not responding');
+    setHealth('st-http', s?.otlp_http_receiver_listening, 'Listening', 'Not responding');
+    document.getElementById('st-last').textContent = s?.last_update_unix ? fmtTime(s.last_update_unix) : '—';
+    for (const [key, port] of [['otel', s?.otel_port], ['http', s?.otlp_http_port], ['web', s?.web_port]]) {
+        const id = `st-${key}-endpoint`;
+        const el = document.getElementById(id);
+        const address = port ? `http://localhost:${port}` : '—';
+        if (el.textContent !== address) el.textContent = address;
+        document.querySelector(`[data-copy-from="${id}"]`).disabled = !port;
+    }
+}
+
 async function loadStatus() {
-    document.getElementById('st-sse').textContent = state.sseConnected ? 'connected' : 'disconnected';
     try {
-        const s = await loadStatusData();
-
-        document.getElementById('st-db').textContent = s.db_ok ? 'ok' : 'error';
-        document.getElementById('st-otel').textContent = s.otel_receiver_listening ? `listening :${s.otel_port}` : `not responding :${s.otel_port}`;
-        document.getElementById('st-last').textContent = s.last_update_unix ? fmtTime(s.last_update_unix) : '—';
-
-        document.getElementById('st-otel-endpoint').textContent = `http://localhost:${s.otel_port}`;
-        document.getElementById('st-web-endpoint').textContent  = `http://localhost:${s.web_port}`;
-        const sseLine = state.sseConnected ? `connected · ${s.sse_clients ?? 0} clients` : 'disconnected';
-        document.getElementById('st-sse').textContent = sseLine;
+        renderStatus(await loadStatusData());
     } catch (e) {
         console.error('status:', e);
-        document.getElementById('st-db').textContent = '—';
-        document.getElementById('st-otel').textContent = '—';
-        document.getElementById('st-last').textContent = '—';
+        renderStatus(null);
     }
 }
 
@@ -114,24 +125,13 @@ function closeStatusModal() {
 
 function bindStatusModal() {
     const statusBtn   = document.getElementById('status-btn');
-    const statusModal = document.getElementById('status-modal');
-    const statusClose = document.getElementById('status-close');
-
     statusBtn?.addEventListener('click', openStatusModal);
-    statusClose?.addEventListener('click', closeStatusModal);
-    statusModal?.addEventListener('click', (e) => {
-        if (e.target === statusModal) closeStatusModal();
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && statusModal?.style.display !== 'none') closeStatusModal();
-    });
-    window.addEventListener('resize', () => {
-        if (statusModal?.style.display !== 'none') openPopover(statusModal, statusBtn);
-    });
+    document.getElementById('status-close')?.addEventListener('click', closeStatusModal);
 }
 
 export function initSSE(opts = {}) {
     onUpdate     = opts.onUpdate || (() => {});
+    refreshDelay = opts.refreshDelay || (() => 500);
     openPopover  = opts.openPopover || (() => {});
     closePopover = opts.closePopover || (() => {});
 

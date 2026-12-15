@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { state, paging } from '../js/state.js';
-import { loadModelFilter, loadRequests } from '../js/panel-requests.js';
+import { initPanelRequests, loadModelFilter, loadRequests } from '../js/panel-requests.js';
 import { invalidateRequestContext } from '../js/latest-request.js';
 
 function jsonResponse(data) {
@@ -21,6 +21,7 @@ function installRequestPanelDOM() {
         value: '',
         _innerHTML: '',
         options: [],
+        addEventListener(name, fn) { this[name] = fn; },
         get innerHTML() { return this._innerHTML; },
         set innerHTML(value) { this._innerHTML = value; this.options = []; },
         appendChild(opt) { this.options.push(opt); },
@@ -50,6 +51,8 @@ function installRequestPanelDOM() {
                 disabled: false,
                 onclick: null,
                 style: {},
+                setAttribute() {},
+                addEventListener() {},
                 append() {},
             };
         },
@@ -57,6 +60,29 @@ function installRequestPanelDOM() {
 
     return { durationWrap, durationBody, requestBody, modelFilter };
 }
+
+test('changing model starts a new request on the first page', async t => {
+    const { document, fetch } = global;
+    const previous = { ...paging.requests };
+    t.after(() => {
+        Object.assign(global, { document, fetch });
+        Object.assign(paging.requests, previous);
+    });
+    const { modelFilter } = installRequestPanelDOM();
+    let request;
+    global.fetch = async url => {
+        if (url.startsWith('/api/durations')) return jsonResponse([]);
+        request = new URL(url, 'http://localhost');
+        return jsonResponse({ data: [], total: 0 });
+    };
+    initPanelRequests();
+    paging.requests.page = 6;
+    modelFilter.value = 'glm-5.4';
+    modelFilter.change();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(request.searchParams.get('model'), 'glm-5.4');
+    assert.equal(request.searchParams.get('page'), '1');
+});
 
 test('request log keeps duration summary when duration rows exist', async () => {
     const oldDocument = global.document;

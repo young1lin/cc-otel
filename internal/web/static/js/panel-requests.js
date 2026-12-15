@@ -207,7 +207,10 @@ export async function loadModelFilter({ preserveCurrent = true } = {}) {
 }
 
 export function initPanelRequests() {
-    document.getElementById('model-filter')?.addEventListener('change', () => loadRequests());
+    document.getElementById('model-filter')?.addEventListener('change', () => {
+        paging.requests.page = 1;
+        loadRequests();
+    });
     document.getElementById('requests-refresh-btn')?.addEventListener('click', () => loadRequests());
 
     document.querySelectorAll('#duration-stats-wrap th[data-sort-key]').forEach(th => {

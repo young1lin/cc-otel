@@ -2,6 +2,7 @@ import { state } from './state.js';
 import { toYMD, getTodayYMD, isValidYMD } from './utils.js';
 import { syncGranularityButtons } from './granularity.js';
 import { initPanelTabs } from './panel-tabs.js';
+import { enhanceSelect } from './select.js';
 
 const dayDropdownBtn = document.getElementById('day-dropdown-btn');
 const dayDropdown    = document.getElementById('day-dropdown');
@@ -83,7 +84,23 @@ export function initCustomRangePicker() {
     const el = document.getElementById('custom-range-picker');
     if (!el || typeof flatpickr === 'undefined') return;
     const baseLocale = (flatpickr.l10ns && (flatpickr.l10ns.default || flatpickr.l10ns.en)) ? (flatpickr.l10ns.default || flatpickr.l10ns.en) : {};
+    // In single-month mode Flatpickr builds a native month select and
+    // changes its value directly when users navigate with the arrows.
+    let monthPicker;
+    // Flatpickr updates the select after firing its navigation callbacks.
+    const syncMonth = () => queueMicrotask(() => monthPicker?.sync());
     state.customRangeFlatpickr = flatpickr(el, {
+        onReady(_dates, _value, calendar) {
+            const month = calendar.monthsDropdownContainer;
+            if (!month) return;
+            month.id = 'calendar-month';
+            month.dataset.picker = 'month';
+            monthPicker = enhanceSelect(month);
+        },
+        onOpen: () => monthPicker?.sync(),
+        onMonthChange: syncMonth,
+        onYearChange: syncMonth,
+        onClose: () => monthPicker?.close(),
         mode: 'range',
         dateFormat: 'Y-m-d',
         // Force local date parsing for YYYY-MM-DD to avoid environment-dependent

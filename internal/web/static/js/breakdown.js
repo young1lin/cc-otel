@@ -21,68 +21,56 @@ const breakdownSelectedEl = document.getElementById('breakdown-selected');
 const breakdownViewPieBtn = document.getElementById('breakdown-view-pie');
 const breakdownViewListBtn = document.getElementById('breakdown-view-list');
 
+const piePanel = document.getElementById('breakdown-pie');
+const legend = document.getElementById('breakdown-legend');
+const viewGroup = costModal.querySelector('.breakdown-view');
+let requestID = 0;
+
 function closeCostModal() {
+    requestID++;
     closePopoverFn(costModal);
 }
 
-function getBreakdownView(kind) {
-    // Cache hit is not additive; a pie chart would be misleading.
-    if (kind === 'cache_hit') return 'list';
-    const v = (localStorage.getItem('cc-otel-breakdown-view') || '').trim();
-    return (v === 'list' || v === 'pie') ? v : 'pie';
-}
-
-function setBreakdownView(kind, view) {
-    if (kind === 'cache_hit') view = 'list';
-    localStorage.setItem('cc-otel-breakdown-view', view);
-    applyBreakdownView(kind, view);
-}
-
-function applyBreakdownView(kind, view) {
-    if (!breakdownViewPieBtn || !breakdownViewListBtn || !breakdownChartEl || !breakdownTableEl) return;
-    const v = (kind === 'cache_hit') ? 'list' : view;
-
-    breakdownViewPieBtn.disabled = kind === 'cache_hit';
-    breakdownViewPieBtn.classList.toggle('active', v === 'pie');
-    breakdownViewPieBtn.setAttribute('aria-selected', v === 'pie' ? 'true' : 'false');
-    breakdownViewListBtn.classList.toggle('active', v === 'list');
-    breakdownViewListBtn.setAttribute('aria-selected', v === 'list' ? 'true' : 'false');
-
-    breakdownChartEl.style.display = v === 'pie' ? '' : 'none';
-    breakdownChartEl.setAttribute('aria-hidden', v === 'pie' ? 'false' : 'true');
-    breakdownTableEl.style.display = v === 'list' ? '' : 'none';
-
-    if (v === 'pie') {
-        ensureBreakdownChart();
-        try { state.breakdownChart?.resize?.(); } catch {}
+function showView(view) {
+    const data = state.breakdownLast;
+    if (!data) return;
+    const pie = view === 'pie' && data.kind !== 'cache_hit' && data.total > 0;
+    piePanel.hidden = !pie;
+    document.getElementById('cost-list-total').hidden = pie;
+    breakdownTableEl.hidden = pie;
+    breakdownViewPieBtn.setAttribute('aria-pressed', String(pie));
+    breakdownViewListBtn.setAttribute('aria-pressed', String(!pie));
+    costModal.querySelector('.modal-body').scrollTop = 0;
+    if (!pie) return;
+    try {
+        renderBreakdownPie(data);
+    } catch (err) {
+        console.error('breakdown pie:', err);
+        viewGroup.hidden = true;
+        showView('list');
     }
 }
 
+function describeSlice(item, pin = false) {
+    const data = state.breakdownLast;
+    if (!data) return;
+    if (pin) data.selected = item;
+    const selected = item || data.selected;
+    breakdownSelectedEl.textContent = selected
+        ? `${selected.name} · ${selected.valueText} · ${selected.shareText}`
+        : '';
+}
+
 function ensureBreakdownChart() {
-    if (!breakdownChartEl || typeof echarts === 'undefined') return null;
     if (!state.breakdownChart) {
-        state.breakdownChart = echarts.init(breakdownChartEl, null, { renderer: 'canvas' });
-        state.breakdownChart.on('mouseover', (params) => {
-            if (!params || params.componentType !== 'series') return;
-            const it = params.data;
-            if (it && breakdownSelectedEl) {
-                breakdownSelectedEl.textContent = `${it.name} · ${it.valueText} · ${it.shareText}`;
-            }
-        });
-        state.breakdownChart.on('mouseout', () => {
-            if (!breakdownSelectedEl) return;
-            if (!state.breakdownLast) { breakdownSelectedEl.textContent = ''; return; }
-            breakdownSelectedEl.textContent = state.breakdownLast.selectedText || '';
-        });
-        state.breakdownChart.on('click', (params) => {
-            if (!params || params.componentType !== 'series') return;
-            const it = params.data;
-            if (it && breakdownSelectedEl) {
-                state.breakdownLast = state.breakdownLast || {};
-                state.breakdownLast.selectedText = `${it.name} · ${it.valueText} · ${it.shareText}`;
-                breakdownSelectedEl.textContent = state.breakdownLast.selectedText;
-            }
-        });
+        const chart = echarts.init(breakdownChartEl, null, { renderer: 'canvas' });
+        chart.on('mouseover', 'series.pie', item => describeSlice(item.data));
+        chart.on('mouseout', 'series.pie', () => describeSlice(null));
+        chart.on('click', 'series.pie', item => describeSlice(item.data, true));
+        new ResizeObserver(() => {
+            if (breakdownChartEl.clientWidth) chart.resize();
+        }).observe(breakdownChartEl);
+        state.breakdownChart = chart;
     }
     return state.breakdownChart;
 }
@@ -107,9 +95,8 @@ function orderPieItemsByFamily(items) {
     return famKeys.flatMap((f) => byFam.get(f));
 }
 
-function renderBreakdownPie(kind, cfg, items, total, from, to) {
+function renderBreakdownPie({ cfg, items, total }) {
     const chart = ensureBreakdownChart();
-    if (!chart) return;
 
     const c = chartColors();
     const ordered = orderPieItemsByFamily(items);
@@ -118,9 +105,8 @@ function renderBreakdownPie(kind, cfg, items, total, from, to) {
         const f = getModelFamily(it.model);
         const idx = famIndex.get(f) || 0;
         famIndex.set(f, idx + 1);
-        const share = (kind !== 'cache_hit' && total > 0) ? (it.v / total) * 100 : NaN;
         const valueText = cfg.fmt(it.v);
-        const shareText = Number.isFinite(share) ? `${share.toFixed(1)}%` : '—';
+        const shareText = `${(it.v / total * 100).toFixed(1)}%`;
         return {
             name: it.model,
             value: it.v,
@@ -130,96 +116,68 @@ function renderBreakdownPie(kind, cfg, items, total, from, to) {
         };
     });
 
-    const totalText =
-        kind === 'cost' ? fmtUSD(total)
-        : kind === 'cache_hit' ? '—'
-        : fmtTokens(total);
-
+    document.getElementById('breakdown-total').textContent = cfg.fmt(total);
+    chart.resize();
     chart.setOption({
         backgroundColor: 'transparent',
         tooltip: {
-            trigger: 'item',
-            backgroundColor: c.tooltipBg,
-            borderColor: c.tooltipBorder,
-            borderWidth: 1,
-            textStyle: { color: c.tooltipText },
-            extraCssText: `box-shadow:${c.shadow};border-radius:10px;padding:10px 12px;`,
-            formatter(params) {
-                const d = params?.data;
-                if (!d) return '';
-                const shareLine = (kind === 'cache_hit')
-                    ? `<div style="opacity:.72;margin-top:2px">Share: —</div>`
-                    : `<div style="opacity:.72;margin-top:2px">Share: ${escapeHtml(d.shareText)}</div>`;
-                return `
-                    <div style="font-weight:700;margin-bottom:4px">${escapeHtml(d.name)}</div>
-                    <div>Value: <span style="font-family:var(--font-mono)">${escapeHtml(d.valueText)}</span></div>
-                    ${shareLine}
-                `;
+            trigger: 'item', confine: true,
+            backgroundColor: c.tooltipBg, borderColor: c.tooltipBorder, borderWidth: 1,
+            textStyle: { color: c.tooltipText, fontSize: 12 },
+            formatter({ data: d }) {
+                return `${escapeHtml(d.name)}<br>${escapeHtml(d.valueText)} · ${escapeHtml(d.shareText)}`;
             },
         },
         series: [{
-            name: cfg.title,
-            type: 'pie',
-            radius: '72%',
-            center: ['50%', '54%'],
-            avoidLabelOverlap: true,
-            label: {
-                show: true,
-                color: c.tooltipText,
-                fontSize: 11,
-                formatter(params) {
-                    const p = Number(params?.percent);
-                    if (!Number.isFinite(p) || p < 3) return '';
-                    const name = String(params?.name || '').trim();
-                    const short = name.length > 14 ? (name.slice(0, 12) + '…') : name;
-                    return `${short}\n${p.toFixed(1)}%`;
-                },
-            },
-            labelLine: {
-                show: true,
-                length: 10,
-                length2: 8,
-                lineStyle: { color: c.axisLine },
-            },
-            emphasis: {
-                // NOTE: Do not focus whole series; keep it per-slice.
-                scale: true,
-                scaleSize: 6,
-            },
-            // Keep our family-grouped `data` order; ECharts may sort by value otherwise.
-            sort: 'none',
-            data,
+            name: cfg.title, type: 'pie', radius: ['62%', '89%'],
+            label: { show: false }, labelLine: { show: false },
+            emphasis: { scaleSize: 4 }, sort: 'none', data,
         }],
-        graphic: [
-            {
-                type: 'text',
-                left: 'center',
-                top: 10,
-                style: {
-                    text: `total ${totalText}`,
-                    fill: c.mutedText,
-                    fontSize: 12,
-                    fontFamily: 'var(--font-mono)',
-                },
-            },
-        ],
     }, { notMerge: true });
-    try {
-        chart.resize();
-    } catch {
-        /* empty */
-    }
+
+    // Long and small slices keep a readable, keyboard-accessible counterpart.
+    legend.replaceChildren(...data.map((item, dataIndex) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.style.setProperty('--slice', item.itemStyle.color);
+        button.innerHTML = `<span>${escapeHtml(item.name)}</span><span>${item.shareText}</span>`;
+        button.setAttribute('aria-label', `${item.name}, ${item.valueText}, ${item.shareText}`);
+        const highlight = active => {
+            chart.dispatchAction({ type: active ? 'highlight' : 'downplay', seriesIndex: 0, dataIndex });
+            describeSlice(active ? item : null);
+        };
+        button.onmouseenter = button.onfocus = () => highlight(true);
+        button.onmouseleave = button.onblur = () => highlight(false);
+        button.onclick = () => describeSlice(item, true);
+        return button;
+    }));
+    legend.scrollTop = 0;
+    // On first open show the largest model, even when family ordering puts
+    // a different slice first. Clicking a slice pins it across view changes.
+    if (!state.breakdownLast.selected) describeSlice(data.find(item => item.name === items[0].model), true);
+    else describeSlice(null);
 }
 
 async function openBreakdownModal(kind, anchorEl) {
+    const id = ++requestID;
+    const cfg = {
+        cost:      { title: 'Cost by model',          col: 'Cost',      fmt: fmtUSD },
+        input:     { title: 'Input by model',         col: 'Input',     fmt: fmtTokens },
+        output:    { title: 'Output tokens by model', col: 'Output',    fmt: fmtTokens },
+        requests:  { title: 'Requests by model',      col: 'Requests',  fmt: v => String(Math.round(v)) },
+        cache_hit: { title: 'Cache hit by model',     col: 'Cache hit', fmt: v => fmtPct(v * 100) },
+    }[kind] || { title: 'Breakdown by model', col: 'Value', fmt: v => String(v) };
+    const metaEl = document.getElementById('cost-meta');
+    const tbody = document.getElementById('cost-tbody');
+    const message = document.getElementById('breakdown-message');
+    document.getElementById('cost-title').textContent = cfg.title;
+    costColValue.textContent = cfg.col;
+    state.breakdownLast = null;
+    viewGroup.hidden = piePanel.hidden = breakdownTableEl.hidden = true;
+    metaEl.textContent = '';
+    document.getElementById('cost-list-total').textContent = '';
+    message.textContent = 'Loading model data…';
     openPopoverFn(costModal, anchorEl);
-
-    const titleEl = document.getElementById('cost-title');
-    const metaEl  = document.getElementById('cost-meta');
-    const tbody  = document.getElementById('cost-tbody');
-    metaEl.textContent = 'loading…';
-    tbody.innerHTML = '';
-    if (breakdownSelectedEl) breakdownSelectedEl.textContent = '';
 
     const { from, to } = rangeToFromTo(state.currentRange);
     try {
@@ -227,6 +185,7 @@ async function openBreakdownModal(kind, anchorEl) {
             from, to, page: 1, pageSize: 2000,
             granularity: state.chartGranularity || 'day',
         });
+        if (id !== requestID) return;
         const raw = json.data != null ? json.data : json;
         const rows = Array.isArray(raw) ? raw : [];
 
@@ -264,62 +223,31 @@ async function openBreakdownModal(kind, anchorEl) {
             .map(([model, v]) => ({ model, v }))
             .sort((a, b) => b.v - a.v);
 
-        const cfg = {
-            cost:      { title: 'Cost by Model',     col: 'Cost',      fmt: v => fmtUSD(v) },
-            input:     { title: 'Input by Model (input-side)',  col: 'Input', fmt: v => fmtTokens(v) },
-            output:    { title: 'Output Tokens by Model', col: 'Output',fmt: v => fmtTokens(v) },
-            requests:  { title: 'Requests by Model', col: 'Requests',  fmt: v => String(Math.round(v)) },
-            cache_hit: { title: 'Cache Hit by Model',col: 'Cache Hit', fmt: v => fmtPct(v * 100) },
-        }[kind] || { title: 'Breakdown by Model', col: 'Value', fmt: v => String(v) };
+        metaEl.textContent = `${from === to ? from : from + ' → ' + to} · ${items.length} ${items.length === 1 ? 'model' : 'models'}`;
+        message.textContent = items.length ? '' : 'No data for this period.';
+        if (!items.length) return;
 
-        titleEl.textContent = cfg.title;
-        if (costColValue) costColValue.textContent = cfg.col;
-
-        const totalText =
-            kind === 'cost' ? fmtUSD(total)
-            : kind === 'cache_hit' ? '—'
-            : fmtTokens(total);
-        metaEl.textContent = `${from} → ${to} · ${items.length} models` + (kind === 'cache_hit' ? '' : ` · total ${totalText}`);
-
-        if (!items.length) {
-            if (breakdownChartEl) breakdownChartEl.style.display = 'none';
-            if (breakdownTableEl) breakdownTableEl.style.display = '';
-            tbody.innerHTML = `<tr><td colspan="3" style="color:var(--text-muted)">No data</td></tr>`;
-            return;
-        }
-
+        const additive = kind !== 'cache_hit';
+        document.getElementById('cost-share').hidden = !additive;
+        document.getElementById('cost-list-total').textContent = additive ? `Total ${cfg.fmt(total)}` : '';
         tbody.innerHTML = items.map(it => {
-            const share = (kind !== 'cache_hit' && total > 0) ? (it.v / total) * 100 : NaN;
+            const share = total > 0 ? (it.v / total * 100).toFixed(1) + '%' : '—';
             return `<tr>
-                <td class="mono">${escapeHtml(it.model)}</td>
-                <td class="mono">${escapeHtml(cfg.fmt(it.v))}</td>
-                <td class="mono">${Number.isFinite(share) ? share.toFixed(1) + '%' : '—'}</td>
+                <td>${escapeHtml(it.model)}</td>
+                <td>${escapeHtml(cfg.fmt(it.v))}</td>
+                ${additive ? `<td>${share}</td>` : ''}
             </tr>`;
         }).join('');
 
-        state.breakdownLast = { kind, cfg, items, total, from, to, selectedText: '' };
-
-        const view = getBreakdownView(kind);
-        applyBreakdownView(kind, view);
-        if (view === 'pie' && kind !== 'cache_hit') {
-            try {
-                renderBreakdownPie(kind, cfg, items, total, from, to);
-                if (breakdownSelectedEl) {
-                    const totalLine = kind === 'cost' ? fmtUSD(total) : fmtTokens(total);
-                    state.breakdownLast.selectedText = `Total · ${totalLine} · 100%`;
-                    breakdownSelectedEl.textContent = state.breakdownLast.selectedText;
-                }
-            } catch (pieErr) {
-                console.error('breakdown pie:', pieErr);
-                setBreakdownView(kind, 'list');
-            }
-        }
+        state.breakdownLast = { kind, cfg, items, total, from, to };
+        // A rate or a zero total has no meaningful pie. Preserve the user's
+        // chosen view for the next additive metric.
+        viewGroup.hidden = !additive || total <= 0;
+        showView(localStorage.getItem('cc-otel-breakdown-view') || 'pie');
     } catch (e) {
+        if (id !== requestID) return;
         console.error('cost breakdown:', e);
-        metaEl.textContent = 'failed to load';
-        if (breakdownChartEl) breakdownChartEl.style.display = 'none';
-        if (breakdownTableEl) breakdownTableEl.style.display = '';
-        tbody.innerHTML = `<tr><td colspan="3" style="color:var(--text-muted)">Failed to load</td></tr>`;
+        message.textContent = 'Could not load model data. Close and reopen to retry.';
     }
 }
 
@@ -333,28 +261,10 @@ export function initBreakdownModal(opts = {}) {
     cacheBtn?.addEventListener('click', (e) => openBreakdownModal('cache_hit', e.currentTarget));
     reqBtn?.addEventListener('click', (e) => openBreakdownModal('requests', e.currentTarget));
     costClose?.addEventListener('click', closeCostModal);
-    costModal?.addEventListener('click', (e) => {
-        if (e.target === costModal) closeCostModal();
-    });
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && costModal?.style.display !== 'none') closeCostModal();
-    });
-
-    window.addEventListener('resize', () => {
-        if (costModal?.style.display !== 'none') openPopoverFn(costModal, document.activeElement);
-    });
-
-    breakdownViewPieBtn?.addEventListener('click', () => {
-        const k = state.breakdownLast?.kind || 'cost';
-        setBreakdownView(k, 'pie');
-        if (state.breakdownLast && state.breakdownLast.kind !== 'cache_hit') {
-            const bl = state.breakdownLast;
-            renderBreakdownPie(bl.kind, bl.cfg, bl.items, bl.total, bl.from, bl.to);
-        }
-    });
-    breakdownViewListBtn?.addEventListener('click', () => {
-        const k = state.breakdownLast?.kind || 'cost';
-        setBreakdownView(k, 'list');
-    });
+    for (const [button, view] of [[breakdownViewPieBtn, 'pie'], [breakdownViewListBtn, 'list']]) {
+        button.addEventListener('click', () => {
+            localStorage.setItem('cc-otel-breakdown-view', view);
+            showView(view);
+        });
+    }
 }

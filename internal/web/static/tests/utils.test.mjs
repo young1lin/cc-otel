@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    fmtNum, fmtUSD, fmtPct, fmtTokens, fmtTime, fmtDateTime,
+    fmtCount, fmtNum, fmtUSD, fmtPct, fmtTokens, fmtTime, fmtDateTime,
     escapeHtml, truncate, formatUserCell,
     toYMD, getTodayYMD, isValidYMD, rangeToFromTo, quantBadge,
 } from '../js/utils.js';
 import { state } from '../js/state.js';
+
+test('fmtCount keeps exact counts and agrees with the noun', () => {
+    assert.equal(fmtCount('1', 'row'), '1 row');
+    assert.equal(fmtCount(0, 'duplicate'), '0 duplicates');
+    assert.equal(fmtCount(1800, 'identity', 'identities'), (1800).toLocaleString() + ' identities');
+});
 
 test('fmtNum coerces NaN/null to "0"', () => {
     assert.equal(fmtNum(undefined), '0');

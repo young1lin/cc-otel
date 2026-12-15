@@ -23,15 +23,16 @@ test('Intraday bucket dropdown exists with all five choices', () => {
     const section = byHourSection();
     assert.match(section, /id="intraday-bucket-dd"/);
     for (const v of [5, 10, 15, 30, 60]) {
-        assert.match(section, new RegExp(`data-value="${v}"`), `missing bucket ${v}`);
+        assert.match(section, new RegExp(`<option value="${v}">${v} min</option>`), `missing bucket ${v}`);
     }
 });
 
 test('Intraday bucket dropdown is accessibly named and distinct from the Rate one', () => {
     const section = byHourSection();
     assert.match(section, /aria-label="Intraday time bucket"/);
-    assert.match(section, /type="button"[^>]*data-trigger/);
-    assert.match(section, /aria-haspopup="listbox"/);
+    assert.match(section, /<select id="intraday-bucket-dd"/);
+    assert.doesNotMatch(section, /id="rate-bucket-dd"/);
+    assert.match(html, /<select id="rate-bucket-dd" aria-label="Rate time bucket"/);
 });
 
 test('Intraday has an All-models escape hatch, hidden until a model is isolated', () => {
@@ -43,6 +44,6 @@ test('Intraday has an All-models escape hatch, hidden until a model is isolated'
 // Pinned on purpose: embedded assets are cached by these query strings, so any
 // asset change must bump them here too. Update both when you edit CSS or JS.
 test('cache-busting versions bumped', () => {
-    assert.match(html, /style\.css\?v=37/);
-    assert.match(html, /app\.js\?v=81/);
+    assert.match(html, /style\.css\?v=45/);
+    assert.match(html, /app\.js\?v=88/);
 });

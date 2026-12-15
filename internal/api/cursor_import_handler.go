@@ -220,6 +220,8 @@ func (h *Handler) CursorImportDryRun(w http.ResponseWriter, r *http.Request) {
 			f.DuplicateRows++
 			res.TotalDuplicates++
 		} else {
+			// Later rows in this upload can overlap the first file.
+			exists[row.RequestID] = true
 			f.NewRows++
 			res.TotalNew++
 		}

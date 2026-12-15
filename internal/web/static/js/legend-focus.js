@@ -1,6 +1,6 @@
 import { getModelColor } from './theme.js';
 
-// Shared model-isolate legend for the Rate and Intraday charts.
+// Shared isolate behavior for the dashboard charts.
 //
 // Clicking a legend entry isolates that model; clicking it again — or the
 // "All models" button — restores every series. ECharts' own multi-select
@@ -23,21 +23,27 @@ function useScrollLegend(models) {
     return models.length >= SCROLL_LEGEND_MIN_MODELS;
 }
 
-// legendOption builds the legend config shared by both charts.
-export function legendOption(models, c, focus) {
+// legendOption builds the legend config shared by the dashboard charts.
+export function legendOption(models, c, focus, { width, swatches } = {}) {
+    // Keep long names on one line in narrow cards.
+    const fits = !width || models.reduce((px, m) => px + 44 + m.length * 7, 0) < width * 0.92;
     return {
-        type: useScrollLegend(models) ? 'scroll' : 'plain',
+        type: !fits || useScrollLegend(models) ? 'scroll' : 'plain',
         top: 4,
         left: 'center',
         width: '92%',
         selectedMode: 'multiple',
         itemGap: 14,
         itemHeight: 10,
-        textStyle: { color: c.legendText, fontSize: 11 },
-        data: models.map((m) => ({
+        textStyle: { color: c.tooltipText || c.legendText, fontSize: 11 },
+        inactiveColor: c.legendText,
+        pageIconColor: c.legendText,
+        pageIconInactiveColor: c.dzBorder,
+        pageTextStyle: { color: c.legendText },
+        data: models.map((m, i) => ({
             name: m,
             icon: 'roundRect',
-            itemStyle: { color: getModelColor(m) },
+            itemStyle: swatches?.[i] ?? { color: getModelColor(m) },
         })),
         selected: legendSelectedMap(models, focus),
     };
@@ -58,19 +64,33 @@ export function makeLegendFocus({ getFocus, setFocus, getAllBtn, onApplied }) {
         if (btn) btn.style.display = getFocus() ? '' : 'none';
     }
 
-    function apply(chart, models) {
+    // Validate before the first paint so a missing focus cannot hide the new data.
+    function currentFocus(models) {
         if (getFocus() && !models.includes(getFocus())) setFocus(null);
+        syncAllBtn();
+        return getFocus();
+    }
+
+    function option(models, colors, opts) {
+        return legendOption(models, colors, currentFocus(models), opts);
+    }
+
+    function apply(chart, models) {
         // setOption below makes ECharts emit legendselectchanged. Without this
         // guard the handler could not tell our own write from a user click and
         // would toggle the focus straight back off.
         chart.__legendFocusApplying = true;
-        chart.setOption({ legend: { selected: legendSelectedMap(models, getFocus()) } });
-        chart.__legendFocusApplying = false;
-        syncAllBtn();
+        try {
+            chart.setOption({ legend: { selected: legendSelectedMap(models, currentFocus(models)) } });
+        } finally {
+            chart.__legendFocusApplying = false;
+        }
         onApplied?.(chart);
     }
 
     function bind(chart, models) {
+        const btn = getAllBtn?.();
+        if (btn) btn.onclick = () => clear(chart, models);
         chart.off('legendselectchanged');
         chart.on('legendselectchanged', (params) => {
             if (chart.__legendFocusApplying) return;
@@ -84,5 +104,5 @@ export function makeLegendFocus({ getFocus, setFocus, getAllBtn, onApplied }) {
         apply(chart, models);
     }
 
-    return { apply, bind, clear, syncAllBtn };
+    return { option, apply, bind, clear, syncAllBtn };
 }

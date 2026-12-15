@@ -23,7 +23,7 @@ import { initBreakdownModal } from './js/breakdown.js';
 import { loadInsights, setInsightsVisible, initInsightsModal } from './js/insights.js';
 import { loadChart, buildBarTooltip } from './js/chart-main.js';
 import {
-    loadDailyTable, refreshDailyPanel, loadHourOfDay,
+    refreshDailyPanel,
     setDailyDetailView, updateDailyViewControls, initPanelDaily, initIntradayBucketDropdown,
 } from './js/panel-daily.js';
 import { loadClients, initPanelClients } from './js/panel-clients.js';
@@ -39,73 +39,49 @@ import { initCursorImport } from './js/cursor-import.js';
 import { renderPagination } from './js/pagination.js';
 import { beginLatestRequest, invalidateRequestContext } from './js/latest-request.js';
 import { activatePanel } from './js/panel-tabs.js';
+import { enhanceSelect } from './js/select.js';
 
-// ── Popover positioner — shared by status / breakdown / insights modals ────
-function openPopover(backdropEl, anchorEl) {
-    if (!backdropEl) return;
-    const modalEl = backdropEl.querySelector('.modal');
-    if (!modalEl) return;
-
-    // Show first so we can measure.
-    backdropEl.style.display = '';
-    backdropEl.setAttribute('aria-hidden', 'false');
-
-    // Insights: centered by flex on .modal-backdrop; avoid fixed+transform so native resize works.
-    if (
-        backdropEl.id === 'insights-modal' ||
-        backdropEl.id === 'pricing-modal' ||
-        backdropEl.id === 'database-import-modal'
-    ) {
-        modalEl.style.left = '';
-        modalEl.style.top = '';
-        modalEl.style.transform = '';
-        modalEl.style.maxHeight = '';
-        return;
-    }
-
-    // Mobile: center (popover is too easy to overflow).
-    if (window.matchMedia('(max-width: 640px)').matches || !anchorEl) {
-        modalEl.style.left = '50%';
-        modalEl.style.top = '50%';
-        modalEl.style.transform = 'translate(-50%, -50%)';
-        modalEl.style.maxHeight = 'calc(100vh - 32px)';
-        return;
-    }
-
-    const pad = 12;
-    const gap = 10;
-    const r = anchorEl.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    // Reset transforms to get natural size.
-    modalEl.style.transform = 'none';
-    modalEl.style.left = '0px';
-    modalEl.style.top = '0px';
-
-    const mr = modalEl.getBoundingClientRect();
-    const mw = mr.width || 420;
-    const mh = mr.height || 260;
-
-    // Prefer below; flip above if not enough space.
-    const spaceBelow = vh - r.bottom - pad;
-    const spaceAbove = r.top - pad;
-    const placeBelow = spaceBelow >= Math.min(260, mh) || spaceBelow >= spaceAbove;
-    let top = placeBelow ? (r.bottom + gap) : (r.top - gap - mh);
-
-    // Clamp vertical.
-    top = Math.max(pad, Math.min(top, vh - pad - mh));
-
-    // Align start; if overflow, align end.
-    let left = r.left;
-    if (left + mw > vw - pad) left = r.right - mw;
-    left = Math.max(pad, Math.min(left, vw - pad - mw));
-
-    modalEl.style.left = `${Math.round(left)}px`;
-    modalEl.style.top = `${Math.round(top)}px`;
-    modalEl.style.maxHeight = `calc(100vh - ${Math.round(top + pad)}px)`;
+// Let the native dialog keep the dashboard inert. Route Escape and outside
+// clicks through the same close button so each feature can clean up its job.
+function openPopover(dialog, opener = document.activeElement) {
+    if (!dialog || dialog.open) return;
+    dialog.opener = opener;
+    dialog.style.display = '';
+    dialog.setAttribute('aria-hidden', 'false');
+    dialog.oncancel = event => {
+        event.preventDefault();
+        dialog.querySelector('.modal-close').click();
+    };
+    dialog.onclick = event => {
+        if (event.target === dialog) dialog.querySelector('.modal-close').click();
+    };
+    dialog.showModal();
+    dialog.querySelector('.modal-body').scrollTop = 0;
 }
 
+function closePopover(dialog) {
+    if (!dialog?.open) return;
+    dialog.close();
+    dialog.style.display = 'none';
+    dialog.setAttribute('aria-hidden', 'true');
+    dialog.opener?.focus({ preventScroll: true });
+    dialog.opener = null;
+}
+
+// Keep Tab inside the window, including dynamically inserted pricing rows.
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || event.defaultPrevented) return;
+    const dialog = event.target.closest('dialog[open]');
+    if (!dialog) return;
+    const controls = [...dialog.querySelectorAll('a[href], button:enabled, input:enabled, select:enabled, summary, [tabindex="0"]')]
+        .filter(el => el.tabIndex >= 0 && el.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (!controls.includes(event.target) || event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+    }
+});
 
 // ── Unified source (final merge state) ─────────────────────────────────────
 // One dashboard for every client, Codex included: the generic endpoints read
@@ -135,25 +111,14 @@ function syncSourceTabsUI() {
     });
 }
 
-function closePopover(backdropEl) {
-    if (!backdropEl) return;
-    backdropEl.style.display = 'none';
-    backdropEl.setAttribute('aria-hidden', 'true');
-}
-
-// SSE + status modal are owned by js/sse.js (initSSE() in boot).
-
-
 document.querySelectorAll('.endpoint-copy').forEach(btn => {
     btn.addEventListener('click', async () => {
         const from = btn.getAttribute('data-copy-from');
         const el = from ? document.getElementById(from) : null;
         const text = el?.textContent?.trim() || '';
-        if (!text) return;
+        if (!text || text === '—') return;
         try {
             await navigator.clipboard.writeText(text);
-            btn.textContent = 'Copied';
-            setTimeout(() => (btn.textContent = 'Copy'), 900);
         } catch {
             // Fallback: selection
             const r = document.createRange();
@@ -161,9 +126,11 @@ document.querySelectorAll('.endpoint-copy').forEach(btn => {
             const sel = window.getSelection();
             sel.removeAllRanges();
             sel.addRange(r);
-            document.execCommand('copy');
+            if (!document.execCommand('copy')) return;
             sel.removeAllRanges();
         }
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy'), 900);
     });
 });
 
@@ -183,7 +150,7 @@ async function loadDashboard() {
         document.getElementById('h-reqs').textContent   = d.request_count ?? 0;
         // For multi-day ranges, show quick insights (Avg/day + Top models).
         if (from && to && from !== to) {
-            loadInsights(from, to);
+            await loadInsights(from, to);
         } else {
             setInsightsVisible(false);
         }
@@ -205,23 +172,25 @@ function activePanelName() {
 }
 
 function refreshPanel(panel = activePanelName()) {
-    if (panel === 'daily') return refreshDailyPanel() ?? Promise.resolve();
+    if (panel === 'daily') return refreshDailyPanel();
     else if (panel === 'sessions') return loadSessions();
     else if (panel === 'requests') return loadRequests();
     else if (panel === 'rate') return loadRate() ?? Promise.resolve();
-    else if (panel === 'clients') return loadClients() ?? Promise.resolve();
+    else if (panel === 'clients') return loadClients();
     return Promise.resolve();
 }
 
-function loadAll() {
-    // Invalidate every in-flight render, including panels that just became
-    // hidden and therefore will not start a replacement request until opened.
-    invalidateRequestContext();
-    updateDailyViewControls();
+function loadAll({ live = false } = {}) {
+    // A push updates the current context. Only navigation/manual reload should
+    // invalidate other requests, such as a newly expanded client detail.
+    if (!live) {
+        invalidateRequestContext();
+        updateDailyViewControls();
+    }
     // Awaiting the full round lets the SSE refresh guard (sse.js) coalesce
     // overlapping rounds instead of piling slow queries server-side
     // (R4 review A5-F2).
-    return Promise.allSettled([loadDashboard(), loadChart(), refreshPanel()]);
+    return Promise.allSettled([loadDashboard(), loadChart({ live }), refreshPanel()]);
 }
 
 function selectCalendarDate(date) {
@@ -278,11 +247,13 @@ function startDayRolloverWatcher() {
 }
 
 // ── Boot ───────────────────────────────────────────────────────────────────
+const filters = Array.from(document.querySelectorAll('select[data-picker]'), enhanceSelect);
 initTheme({
     onThemeChange: () => {
+        filters.forEach(picker => picker?.sync());
         if (state.mainChart) loadChart();
         if (state.rateChart && document.querySelector('.panel.active')?.id === 'panel-rate') loadRate();
-        if (state.hourdayChart && state.dailyDetailView === 'hourday') loadHourOfDay();
+        if (activePanelName() === 'daily' && state.dailyDetailView !== 'day') refreshDailyPanel();
         if (state.customRangeFlatpickr && typeof state.customRangeFlatpickr.redraw === 'function') {
             state.customRangeFlatpickr.redraw();
         }
@@ -290,7 +261,11 @@ initTheme({
 });
 initFilters({
     onChange: () => loadAll(),
-    onMetricChange: () => { loadDashboard(); loadChart(); refreshDailyPanel(); },
+    onMetricChange: () => {
+        loadDashboard();
+        loadChart();
+        if (activePanelName() === 'daily') refreshDailyPanel();
+    },
     onResetPages: () => resetPages(),
     onPanelChange: (panel) => refreshPanel(panel),
 });
@@ -316,7 +291,9 @@ applyStateFromURL();
 loadModelFilter();
 loadAll();
 initSSE({
-    onUpdate: () => loadAll(),
+    onUpdate: () => loadAll({ live: true }),
+    // Coalesce expensive all-history client summaries during sustained traffic.
+    refreshDelay: () => state.currentRange === 'all' && activePanelName() === 'clients' ? 5000 : 500,
     openPopover, closePopover,
 });
 startDayRolloverWatcher();

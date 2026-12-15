@@ -6,6 +6,20 @@ This project follows a lightweight changelog format (Keep a Changelog inspired),
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- Unified import, server status, model breakdown, insights and pricing dialogs. Model and client filters support inline search, and the Cursor import links directly to the usage export page.
+- Daily Detail distinguishes the continuous timeline from hourly totals across days. Click a chart legend entry to isolate a model and click again to restore all models.
+
+### Fixed
+
+- Reduced flicker during live updates to Clients and preserved expanded details.
+- Cursor previews count duplicates across files in the same upload and respect the option to keep zero-token rows.
+
+---
+
 ## [v0.1.9] - 2026-11-11
 
 ### Fixed

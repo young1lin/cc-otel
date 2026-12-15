@@ -57,6 +57,18 @@ test('import css uses graphite fill and not accent for progress', () => {
     assert.match(css, /\.dbi-progress-fill[^}]*background:\s*var\(--text-muted\)/s);
 });
 
+test('idle import has one picker per source and no empty migration table or action bar', () => {
+    const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    assert.equal(viewForImportJob(null).primaryAction, '');
+    for (const source of ['db', 'cursor']) {
+        assert.ok(html.includes(`id="dbi-tab-${source}" aria-controls="dbi-pane-${source}"`));
+        assert.ok(html.includes(`id="dbi-pane-${source}" role="tabpanel" aria-labelledby="dbi-tab-${source}"`));
+    }
+    assert.match(html, /id="codex-migrate-preview" hidden/);
+    assert.match(html, /id="cursor-import-actions" hidden/);
+    assert.match(html, /id="cursor-import-recent" hidden/);
+});
+
 test('every SSE tag refreshes the unified view', () => {
     assert.equal(shouldRefreshForSSE('all', 'claude'), true);
     assert.equal(shouldRefreshForSSE('codex', 'claude'), true);

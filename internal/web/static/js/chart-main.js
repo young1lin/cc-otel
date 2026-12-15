@@ -4,6 +4,13 @@ import { chartColors, getModelColor, mixHex } from './theme.js';
 import { loadDailyData } from './api.js';
 import { tokenParts } from './token-math.js';
 import { beginLatestRequest } from './latest-request.js';
+import { makeLegendFocus } from './legend-focus.js';
+
+const mainLegendFocus = makeLegendFocus({
+    getFocus: () => state.mainLegendFocus,
+    setFocus: (v) => { state.mainLegendFocus = v; },
+    getAllBtn: () => document.getElementById('main-legend-all-btn'),
+});
 
 /**
  * Shared bar-chart tooltip formatter for daily and hourly charts.
@@ -91,7 +98,7 @@ export function makeTokenBarColor(model) {
     };
 }
 
-export async function loadChart() {
+export async function loadChart({ live = false } = {}) {
     const isCurrent = beginLatestRequest('main-chart');
     const { from, to } = rangeToFromTo(state.currentRange);
     try {
@@ -146,8 +153,10 @@ export async function loadChart() {
         const winPct = hasZoom
             ? Math.round(visibleDates / dates.length * 100)
             : 100;
-        const dZoomStart = 0;
-        const dZoomEnd = hasZoom ? winPct : 100;
+        // Background updates should leave the user's visible date window in place.
+        const zoom = live && hasZoom ? state.mainChart?.getOption().dataZoom?.[0] : null;
+        const dZoomStart = zoom?.start ?? 0;
+        const dZoomEnd = zoom?.end ?? winPct;
 
         const chartEl = document.getElementById('main-chart');
         // Few x categories (e.g. All Time + month) still have many series — need extra plot height
@@ -158,48 +167,8 @@ export async function loadChart() {
             (dataCount <= 3 ? 280 : dataCount <= 7 ? 320 : 360) + (shortSpan ? 32 : 0);
         chartEl.style.height = `${Math.min(560, h)}px`;
 
-        // scroll legend: few items get jammed to the left in a tight strip; use plain + center when N is small
-        const useScrollLegend = models.length > 7;
-        const legendTwoRows = !useScrollLegend && models.length > 5;
-        // px: single-row legend ~28–32px; scroll row ~34; two rows ~64 — keep plot fully below legend
-        const gridTop = useScrollLegend ? 90 : (legendTwoRows ? 100 : 72);
-
-        const legendData = models.map(m => ({
-            name: m,
-            icon: 'roundRect',
-            itemStyle: { color: getModelColor(m) },
-        }));
-        const legendCommon = {
-            data: legendData,
-            textStyle: { color: c.legendText, fontSize: 11 },
-        };
-        const legendPad = [6, 8, 8, 8];
-        const legend = useScrollLegend
-            ? {
-                ...legendCommon,
-                type: 'scroll',
-                orient: 'horizontal',
-                top: 4,
-                left: 'center',
-                width: '92%',
-                itemGap: 12,
-                itemHeight: 10,
-                pageButtonPosition: 'end',
-                pageIconSize: 10,
-                padding: legendPad,
-            }
-            : {
-                ...legendCommon,
-                type: 'plain',
-                orient: 'horizontal',
-                top: 4,
-                left: 'center',
-                itemGap: 20,
-                itemHeight: 12,
-                padding: legendPad,
-            };
-
         const option = {
+            animation: !live,
             backgroundColor: c.bg,
             tooltip: {
                 trigger: 'item',
@@ -217,11 +186,11 @@ export async function loadChart() {
                     return buildBarTooltip(params, c);
                 },
             },
-            legend,
+            legend: mainLegendFocus.option(models, c, { width: chartEl.clientWidth }),
             grid: {
                 left: 60,
                 right: 20,
-                top: gridTop,
+                top: 68,
                 // slider ~16 + bottom 6 + one line of date labels; was 68 and left a wide dead band
                 bottom: hasZoom ? 50 : 36,
                 containLabel: true,
@@ -288,6 +257,7 @@ export async function loadChart() {
         // Apply option first, then measure container — resize() before setOption used stale layout
         // (range/granularity switches were leaving bars/axes misaligned to the box).
         state.mainChart.setOption(option, true);
+        mainLegendFocus.bind(state.mainChart, models);
         const syncSize = () => {
             try {
                 state.mainChart.resize();
