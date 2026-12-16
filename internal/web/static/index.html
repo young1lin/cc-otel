@@ -8,7 +8,7 @@
     <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="favicon-48.png" type="image/png" sizes="48x48">
     <link rel="shortcut icon" href="favicon.ico">
-    <link rel="stylesheet" href="style.css?v=45">
+    <link rel="stylesheet" href="style.css?v=50">
     <link rel="stylesheet" href="vendor/flatpickr.min.css">
     <script src="vendor/echarts.min.js"></script>
     <script src="vendor/flatpickr.min.js"></script>
@@ -23,23 +23,35 @@
     <div class="toolbar-filters">
         <div class="range-tabs">
             <div class="day-dropdown-wrap">
-                <button class="range-btn active" id="day-dropdown-btn" data-range="today">Today <span class="dropdown-arrow">&#9662;</span></button>
+                <button type="button" class="range-btn active" id="day-dropdown-btn" data-range="today">Today <span class="dropdown-arrow">&#9662;</span></button>
                 <div class="day-dropdown" id="day-dropdown"></div>
             </div>
-            <button class="range-btn" data-range="week">7 Days</button>
-            <button class="range-btn" data-range="month">30 Days</button>
-            <button class="range-btn" data-range="all">All Time</button>
-            <div class="granularity-sw" id="granularity-switch" role="group" aria-label="Chart granularity" style="display:none">
-                <button type="button" class="gran-btn active" data-gran="day" aria-pressed="true">Day</button>
-                <button type="button" class="gran-btn" data-gran="month" aria-pressed="false">Month</button>
-            </div>
+            <button type="button" class="range-btn" data-range="week">7 Days</button>
+            <button type="button" class="range-btn" data-range="month">30 Days</button>
+            <button type="button" class="range-btn" data-range="all">All Time</button>
+        </div>
+        <div class="granularity-sw" id="granularity-switch" role="group" aria-label="Chart granularity" style="display:none">
+            <button type="button" class="gran-btn active" data-gran="day" aria-pressed="true">Day</button>
+            <button type="button" class="gran-btn" data-gran="month" aria-pressed="false">Month</button>
         </div>
         <div class="custom-range" id="custom-range-wrap" title="Pick a date range">
-            <input type="text" id="custom-range-picker" class="range-date-pick" placeholder="Date range" autocomplete="off" spellcheck="false">
+            <svg class="calendar-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg>
+            <input type="text" id="custom-range-picker" aria-label="Date range" class="range-date-pick" placeholder="Date range" autocomplete="off" spellcheck="false">
         </div>
     </div>
     <div class="toolbar-right">
-        <button type="button" class="status-wrap" id="status-btn" title="Server status">
+        <div class="layout-switch" role="group" aria-label="Dashboard layout">
+            <button type="button" data-layout="split" aria-label="Split" title="Split chart and model ranking" aria-pressed="true">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3v14"/></svg><span>Split</span>
+            </button>
+            <button type="button" data-layout="wide" aria-label="Wide" title="Full-width chart" aria-pressed="false">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M5 13v-3m5 3V7m5 6V9"/></svg><span>Wide</span>
+            </button>
+            <button type="button" data-layout="table" aria-label="Table" title="Focus on the selected detail tab" aria-pressed="false">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M2 12.5h16M8 8v9"/></svg><span>Table</span>
+            </button>
+        </div>
+        <button type="button" class="status-wrap" id="status-btn" aria-label="Server status" title="Server status">
             <span class="status-dot" id="status-dot"></span>
             <span id="status-label">connecting…</span>
         </button>
@@ -58,7 +70,7 @@
         <button type="button" class="pricing-toggle" id="pricing-btn" title="Pricing Table" aria-label="Pricing table">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></svg>
         </button>
-        <button class="theme-toggle" id="theme-toggle" title="Toggle theme">
+        <button type="button" aria-label="Toggle theme" class="theme-toggle" id="theme-toggle" title="Toggle theme">
             <svg id="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="5"/>
                 <path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
@@ -68,7 +80,7 @@
     </div>
 </nav>
 
-<div class="layout">
+<div class="layout" data-view="split">
 
     <!-- Source tabs removed: the merge's final state is ONE unified view —
          every client (Codex included) renders in the same dashboard; the
@@ -85,7 +97,7 @@
                 <div class="hero-stat-value" id="h-input">—</div>
             </button>
             <button type="button" class="hero-stat kpi-btn" id="kpi-output" title="Breakdown by model">
-                <div class="hero-stat-label">Output Tokens</div>
+                <div class="hero-stat-label">Output</div>
                 <div class="hero-stat-value" id="h-output">—</div>
             </button>
             <button type="button" class="hero-stat kpi-btn" id="kpi-cache-hit" title="Breakdown by model">
@@ -96,31 +108,87 @@
                 <div class="hero-stat-label">Requests</div>
                 <div class="hero-stat-value" id="h-reqs">—</div>
             </button>
+            <div id="insights-bar" hidden>
+                <button type="button" id="insights-details-btn" title="Usage calendar and details" aria-haspopup="dialog">
+                    <span>Active days <span aria-hidden="true">›</span></span><span id="active-day-count"></span>
+                </button>
+                <div id="activity-strip"></div>
+            </div>
         </div>
     </div>
 
-    <div class="chart-section">
-        <div class="chart-section-header">
-            <span class="chart-section-title" id="chart-title">Token Usage</span>
-            <div class="chart-controls">
-                <button type="button" id="main-legend-all-btn" class="rate-btn" style="display:none">All models</button>
-                <div class="metric-sw">
-                    <button class="metric-sw-btn active" data-metric="tokens">Tokens</button>
-                    <button class="metric-sw-btn" data-metric="cost">Cost</button>
-                    <button class="metric-sw-btn" data-metric="requests">Requests</button>
+    <div class="overview">
+        <section class="chart-section main-plot" aria-labelledby="chart-title">
+            <div class="chart-section-header">
+                <div class="plot-heading">
+                    <h2 class="chart-section-title" id="chart-title">Usage by model</h2>
+                    <button type="button" id="mobile-models" aria-haspopup="dialog">Models</button>
+                    <button type="button" id="main-legend-all-btn" class="rate-btn" style="display:none" aria-label="Show all models">All models</button>
+                </div>
+                <div class="metric-sw" role="group" aria-label="Usage metric">
+                    <button type="button" class="metric-sw-btn active" data-metric="tokens" aria-pressed="true">Tokens</button>
+                    <button type="button" class="metric-sw-btn" data-metric="cost" aria-pressed="false">Cost</button>
+                    <button type="button" class="metric-sw-btn" data-metric="requests" aria-pressed="false">Requests</button>
                 </div>
             </div>
-        </div>
-        <div class="chart-wrap" id="main-chart"></div>
+            <div id="wide-legend"></div>
+            <div class="chart-wrap" id="main-chart"></div>
+            <div id="chart-empty" hidden>No usage in this period</div>
+        </section>
+        <section class="model-rank" aria-label="Model ranking">
+            <div class="rank-head">
+                <button type="button" id="show-ranking" aria-haspopup="dialog" title="Show all models">Models <span id="rank-count">0</span><span aria-hidden="true">›</span></button>
+                <span id="rank-metric"></span>
+            </div>
+            <div id="ranking"></div>
+        </section>
     </div>
 
     <div class="panel-header">
-        <div class="panel-tabs">
-            <button class="panel-btn active" data-panel="daily">Daily Detail</button>
-            <button class="panel-btn" data-panel="sessions">Sessions</button>
-            <button class="panel-btn" data-panel="requests">Request Log</button>
-            <button class="panel-btn" data-panel="rate">Rate</button>
-            <button class="panel-btn" data-panel="clients">Clients</button>
+        <div class="panel-tabs" role="group" aria-label="Detail view">
+            <button type="button" class="panel-btn active" data-panel="daily" aria-controls="panel-daily" aria-pressed="true">Daily Detail</button>
+            <button type="button" class="panel-btn" data-panel="sessions" aria-controls="panel-sessions" aria-pressed="false">Sessions</button>
+            <button type="button" class="panel-btn" data-panel="requests" aria-controls="panel-requests" aria-pressed="false">Request Log</button>
+            <button type="button" class="panel-btn" data-panel="rate" aria-controls="panel-rate" aria-pressed="false">Rate</button>
+            <button type="button" class="panel-btn" data-panel="clients" aria-controls="panel-clients" aria-pressed="false">Clients</button>
+        </div>
+        <div class="panel-actions" data-tools="daily">
+            <label class="panel-search">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+                <input type="search" id="daily-search" placeholder="Search models" aria-label="Search models" autocomplete="off">
+            </label>
+            <div class="daily-subtabs" role="group" aria-label="Daily detail view">
+                <button type="button" class="daily-subtab active" id="daily-view-day" aria-controls="daily-byday" aria-pressed="true">By day</button>
+                <button type="button" class="daily-subtab" id="daily-view-hour" aria-controls="daily-byhour" aria-pressed="false">Timeline</button>
+                <button type="button" class="daily-subtab" id="daily-view-hourday" aria-controls="daily-byhourday" aria-pressed="false" title="Sum each local hour across the selected dates">Hour of day</button>
+            </div>
+        </div>
+        <div class="panel-actions" data-tools="sessions">
+            <span id="session-count"></span>
+            <button type="button" id="sessions-refresh-btn" class="rate-btn">Refresh</button>
+        </div>
+        <div class="panel-actions" data-tools="clients">
+            <span title="Grouped by OTLP service.name"><span id="clients-count">—</span> clients</span>
+            <label class="panel-search">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+                <input type="search" id="clients-search" placeholder="Search clients" aria-label="Search clients" autocomplete="off">
+            </label>
+            <button type="button" id="clients-refresh-btn" class="rate-btn">Refresh</button>
+        </div>
+        <div class="panel-actions rate-controls" data-tools="rate">
+            <div class="rate-seg" role="group" aria-label="Rate calculation">
+                <button type="button" aria-pressed="true" class="gran-btn active" data-method="weighted" title="Weighted overall throughput&#10;SUM(tokens) × 1000 ÷ SUM(duration_ms)&#10;Total tokens ÷ total time; long/slow (queued) requests dominate.&#10;Excludes local tool execution time.&#10;加权吞吐，排队久的请求权重更大；不含工具执行时间。">Weighted</button>
+                <button type="button" aria-pressed="false" class="gran-btn" data-method="avg" title="Per-request average&#10;AVG(tokens × 1000 ÷ duration_ms)&#10;Arithmetic mean of each request's tok/s; every request weighted equally.&#10;Excludes local tool execution time.&#10;单请求速率的算术平均，每条请求等权重；不含工具执行时间。">Avg</button>
+            </div>
+            <select id="rate-bucket-dd" aria-label="Rate time bucket">
+                <option value="5">5 min</option>
+                <option value="10">10 min</option>
+                <option value="15">15 min</option>
+                <option value="30">30 min</option>
+                <option value="60">60 min</option>
+            </select>
+            <button type="button" id="rate-refresh-btn" class="rate-btn">Refresh</button>
+            <button type="button" id="rate-legend-all-btn" class="rate-btn" style="display:none" title="Show every model curve">All models</button>
         </div>
         <div class="panel-filter" id="request-filter">
             <select id="model-filter" data-picker="models" aria-label="Filter requests by model">
@@ -131,12 +199,6 @@
     </div>
 
     <div id="panel-daily" class="panel active">
-        <div class="daily-subtabs" role="group" aria-label="Daily detail view">
-            <button type="button" class="daily-subtab active" id="daily-view-day" aria-controls="daily-byday" aria-pressed="true">By day</button>
-            <button type="button" class="daily-subtab" id="daily-view-hour" aria-controls="daily-byhour" aria-pressed="false">Timeline</button>
-            <button type="button" class="daily-subtab" id="daily-view-hourday" aria-controls="daily-byhourday" aria-pressed="false" title="Sum each local hour across the selected dates">Hour of day</button>
-        </div>
-
         <div id="daily-byday">
             <div class="table-wrap">
                 <table>
@@ -222,7 +284,9 @@
     </div>
 
     <div id="panel-requests" class="panel">
-        <div class="table-wrap" id="duration-stats-wrap" style="margin-bottom:14px">
+        <details class="request-stats" open>
+            <summary>Model performance</summary>
+            <div class="table-wrap" id="duration-stats-wrap">
             <table>
                 <thead>
                     <tr>
@@ -238,7 +302,8 @@
                 </thead>
                 <tbody id="duration-stats-tbody"></tbody>
             </table>
-        </div>
+            </div>
+        </details>
         <div class="table-wrap">
             <table>
                 <thead>
@@ -268,33 +333,11 @@
                 <span class="chart-section-title">Token Rate over Time</span>
                 <span class="hourly-hint">One curve per model · click legend to solo · tok/s excludes tool time · max 7 days</span>
             </div>
-            <div class="rate-controls">
-                <div class="rate-seg">
-                    <button class="gran-btn active" data-method="weighted" title="Weighted overall throughput&#10;SUM(tokens) × 1000 ÷ SUM(duration_ms)&#10;Total tokens ÷ total time; long/slow (queued) requests dominate.&#10;Excludes local tool execution time.&#10;加权吞吐，排队久的请求权重更大；不含工具执行时间。">Weighted</button>
-                    <button class="gran-btn" data-method="avg" title="Per-request average&#10;AVG(tokens × 1000 ÷ duration_ms)&#10;Arithmetic mean of each request's tok/s; every request weighted equally.&#10;Excludes local tool execution time.&#10;单请求速率的算术平均，每条请求等权重；不含工具执行时间。">Avg</button>
-                </div>
-                <select id="rate-bucket-dd" aria-label="Rate time bucket">
-                    <option value="5">5 min</option>
-                    <option value="10">10 min</option>
-                    <option value="15">15 min</option>
-                    <option value="30">30 min</option>
-                    <option value="60">60 min</option>
-                </select>
-                <button id="rate-refresh-btn" class="rate-btn">Refresh</button>
-                <button type="button" id="rate-legend-all-btn" class="rate-btn" style="display:none" title="Show every model curve">All models</button>
-            </div>
             <div class="chart-wrap" id="rate-chart" style="height:440px"></div>
         </div>
     </div>
 
     <div id="panel-clients" class="panel">
-        <div class="chart-section-header">
-            <div class="detail-chart-heading">
-                <span class="chart-section-title" title="Grouped by OTLP service.name">Clients <span id="clients-count">—</span></span>
-                <span class="hourly-hint">Select a row to see usage by model</span>
-            </div>
-            <button type="button" id="clients-refresh-btn" class="rate-btn">Refresh</button>
-        </div>
         <div class="table-wrap">
             <table>
                 <thead>
@@ -314,12 +357,25 @@
                     </tr>
                 </thead>
                 <tbody id="clients-tbody"></tbody>
+                <tfoot id="clients-no-match" hidden><tr><td colspan="12" class="no-results">No matching clients</td></tr></tfoot>
             </table>
         </div>
     </div>
 
 </div>
 
+
+<dialog class="modal-backdrop" id="ranking-modal" aria-labelledby="ranking-title" aria-hidden="true" style="display:none">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 class="modal-title" id="ranking-title">Models</h2>
+            <button type="button" class="modal-close" aria-label="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <div id="ranking-list" class="modal-body"></div>
+    </div>
+</dialog>
 
 <!-- Status modal -->
 <dialog class="modal-backdrop" id="status-modal" style="display:none" aria-hidden="true" aria-labelledby="status-title">
@@ -525,6 +581,33 @@
             <button type="button" data-ins-metric="reqs" aria-pressed="false">Requests</button>
         </div>
         <div class="modal-body">
+            <div class="insights-main">
+                <div class="usage-calendar-visual">
+                    <div class="usage-calendar-visual-head">
+                        <div class="usage-calendar-headline mono" id="usage-calendar-headline">Usage Calendar</div>
+                        <div class="usage-calendar-legend" aria-hidden="true">
+                            <span>Less</span>
+                            <span class="usage-calendar-swatch level-0"></span>
+                            <span class="usage-calendar-swatch level-1"></span>
+                            <span class="usage-calendar-swatch level-2"></span>
+                            <span class="usage-calendar-swatch level-3"></span>
+                            <span class="usage-calendar-swatch level-4"></span>
+                            <span class="usage-calendar-swatch level-5"></span>
+                            <span>More</span>
+                        </div>
+                    </div>
+                    <div class="usage-calendar-body">
+                        <div class="usage-calendar-weekdays" aria-hidden="true">
+                            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                        </div>
+                        <div class="usage-calendar-scroll">
+                            <div class="usage-calendar-months" id="usage-calendar-months" aria-hidden="true"></div>
+                            <div class="usage-calendar-grid" id="usage-calendar-grid" aria-label="Daily usage calendar"></div>
+                            <div class="usage-calendar-dates mono" id="usage-calendar-dates" aria-hidden="true"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div class="insights-grid">
                 <section>
                     <h3>Top model</h3>
@@ -685,6 +768,6 @@
     </div>
 </dialog>
 
-<script type="module" src="app.js?v=88"></script>
+<script type="module" src="app.js?v=93"></script>
 </body>
 </html>

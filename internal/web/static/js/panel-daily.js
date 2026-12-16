@@ -1,7 +1,8 @@
+import { modelName } from './overview.js';
 import { state, paging } from './state.js';
-import { fmtNum, escapeHtml, rangeToFromTo } from './utils.js';
+import { fmtNum, escapeHtml, metricValueHtml, rangeToFromTo } from './utils.js';
 import { chartColors } from './theme.js';
-import { loadDailyData, loadIntradayData, loadHoursData } from './api.js';
+import { loadUsageRows, loadIntradayData, loadHoursData } from './api.js';
 import { renderPagination } from './pagination.js';
 import { tokenParts } from './token-math.js';
 import { buildBarTooltip, makeTokenBarColor } from './chart-main.js';
@@ -119,8 +120,8 @@ export function renderDailyRow(r) {
     return [
         '<tr>',
         '<td class="mono">' + escapeHtml(r.date || '') + '</td>',
-        '<td><span class="badge">' + escapeHtml(r.model || 'Unknown') + '</span></td>',
-        '<td class="mono">' + Number(r.request_count || 0) + '</td>',
+        '<td>' + modelName(r.model) + '</td>',
+        '<td class="mono">' + Number(r.request_count || 0).toLocaleString('en-US') + '</td>',
         '<td class="mono">' + fmtNum(parts.uncachedInput) + '</td>',
         '<td class="mono">' + fmtNum(parts.cacheRead) + '</td>',
         '<td class="mono">' + fmtNum(parts.cacheCreate) + '</td>',
@@ -173,8 +174,7 @@ export async function loadIntraday() {
     const models = [...new Set(rows.map((r) => r.model))].sort();
     const c = chartColors();
 
-    // Ascending time: a time-of-day axis must read left to right. This is the
-    // opposite of chart-main.js, which sorts dates newest-first on purpose.
+    // Match the left-to-right chronology of the overview and Rate.
     const categories = slots.map((s) => s.label);
 
     const isCost = state.chartMetric === 'cost';
@@ -563,7 +563,7 @@ function buildHourdayTooltip(params, view, c) {
     const r = p.data?.raw || hourdayEmptyCell(hour);
     if (!(p.value > 0)) return head + row('No data', '—');
 
-    let html = head + row(p.marker + ' ' + escapeHtml(p.seriesName), '<b>' + fmtVal(p.value) + '</b>');
+    let html = head + row(p.marker + ' ' + escapeHtml(p.seriesName), '<b>' + metricValueHtml(state.chartMetric, fmtVal(p.value)) + '</b>');
 
     const subs = p.data?.parts || [];
     if (subs.length && view.series.length > 1) {
@@ -586,7 +586,7 @@ function buildHourdayTooltip(params, view, c) {
     return html
         + '<div style="border-top:1px solid ' + c.tooltipBorder + ';margin:4px 0"></div>'
         + row('Requests', fmtNum(r.request_count))
-        + row('Cost', '$' + (Number(r.cost_usd) || 0).toFixed(4));
+        + row('Cost', metricValueHtml('cost', '$' + (Number(r.cost_usd) || 0).toFixed(4)));
 }
 
 function showHourdayMessage(chartEl, msg) {
@@ -609,28 +609,36 @@ function showIntradayMessage(chartEl, msg) {
     chartEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:48px 24px">${msg}</div>`;
 }
 
+export function dailyPage(rows, query, pagingState) {
+    const needle = query.trim().toLowerCase();
+    const filtered = needle ? rows.filter(row => (row.model || '').toLowerCase().includes(needle)) : rows;
+    const { page, pageSize } = pagingState;
+    const current = Math.max(1, Math.min(page, Math.ceil(filtered.length / pageSize)));
+    return { page: current, total: filtered.length, data: filtered.slice((current - 1) * pageSize, current * pageSize) };
+}
+
 export async function loadDailyTable() {
     const isCurrent = beginLatestRequest('daily-panel');
-    const sourceAtStart = state.source;
     const { from, to } = rangeToFromTo(state.currentRange);
-    const { page, pageSize } = paging.daily;
     try {
-        const json = await loadDailyData({ from, to, page, pageSize, granularity: state.chartGranularity });
-        if (!isCurrent() || state.source !== sourceAtStart) return;
-        paging.daily.total = json.total || 0;
-        const rows = json.data || [];
-        const tbody = document.getElementById('daily-tbody');
-        if (rows.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px">No data</td></tr>';
-            renderPagination('daily-pagination', paging.daily, loadDailyTable);
-            return;
-        }
-        tbody.innerHTML = rows.map(renderDailyRow).join('');
+        const rows = await loadUsageRows(from, to, state.chartGranularity);
+        if (!isCurrent()) return;
+        const search = document.getElementById('daily-search').value;
+        const result = dailyPage(rows, search, paging.daily);
+        paging.daily.page = result.page;
+        paging.daily.total = result.total;
+        const empty = search.trim() ? 'No matching models' : 'No data';
+        document.getElementById('daily-tbody').innerHTML = result.data.map(renderDailyRow).join('') ||
+            '<tr><td colspan="8" class="no-results">' + empty + '</td></tr>';
         renderPagination('daily-pagination', paging.daily, loadDailyTable);
     } catch (e) { if (isCurrent()) console.error('daily table:', e); }
 }
 
 export function initPanelDaily() {
+    document.getElementById('daily-search')?.addEventListener('input', () => {
+        paging.daily.page = 1;
+        loadDailyTable();
+    });
     document.getElementById('daily-view-day')?.addEventListener('click', () => setDailyDetailView('day'));
     document.getElementById('daily-view-hour')?.addEventListener('click', () => setDailyDetailView('hour'));
     document.getElementById('daily-view-hourday')?.addEventListener('click', () => setDailyDetailView('hourday'));

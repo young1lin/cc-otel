@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('dashboard dialogs have distinct accessible titles and a named way out', () => {
-    for (const name of ['status', 'database-import', 'insights', 'pricing', 'cost']) {
+    for (const name of ['status', 'database-import', 'insights', 'ranking', 'pricing', 'cost']) {
         const id = name + '-modal';
         const dialog = html.match(new RegExp('<dialog [^>]*id="' + id + '"[^>]*>[\\s\\S]*?</dialog>'))?.[0];
         assert.ok(dialog, id);
@@ -80,9 +80,12 @@ test('breakdown discards old results and treats rates and zero totals as lists',
     assert.doesNotMatch(element('cost-tbody').innerHTML, /old result/);
 
     await open('total-cost', rows);
+    assert.equal(element('cost-modal')['data-metric'], 'cost');
+    assert.match(element('cost-tbody').innerHTML, /class="cost-val"/);
     assert.equal(element('.breakdown-view').hidden, true);
     assert.equal(element('cost-share').hidden, false);
     await open('output', []);
+    assert.equal(element('cost-modal')['data-metric'], 'output');
     assert.equal(element('breakdown-table').hidden, true);
     assert.match(element('breakdown-message').textContent, /No data/);
 });

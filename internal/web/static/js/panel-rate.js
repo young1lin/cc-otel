@@ -332,11 +332,13 @@ function refreshRateHover(chart) {
 }
 
 export function initPanelRate() {
-    const methodSeg = document.querySelector('#panel-rate .rate-seg');
+    const methodSeg = document.querySelector('.rate-controls .rate-seg');
     methodSeg?.querySelectorAll('button[data-method]').forEach(btn => {
         btn.addEventListener('click', () => {
-            methodSeg.querySelectorAll('button[data-method]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            methodSeg.querySelectorAll('button[data-method]').forEach(b => {
+                b.classList.toggle('active', b === btn);
+                b.setAttribute('aria-pressed', String(b === btn));
+            });
             state.rateMethod = btn.dataset.method === 'avg' ? 'avg' : 'weighted';
             loadRate();
         });

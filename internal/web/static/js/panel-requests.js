@@ -1,3 +1,4 @@
+import { modelName } from './overview.js';
 import { state, paging } from './state.js';
 import { fmtNum, fmtDateTime, escapeHtml, formatUserCell, rangeToFromTo, formatSourceTag } from './utils.js';
 import { loadRequestsData, loadDurationsData, loadModelsData } from './api.js';
@@ -72,7 +73,7 @@ function renderDurationStatsTable() {
         return;
     }
     tbody.innerHTML = rows.map(r => `<tr>
-        <td><span class="badge">${escapeHtml(r.model)}</span></td>
+        <td>${modelName(r.model)}</td>
         <td class="mono">${r.request_count}</td>
         <td class="mono">${r.avg_duration_ms ? Math.round(r.avg_duration_ms) + 'ms' : '—'}</td>
         <td class="mono">${r.avg_out_tokens_per_s ? Math.round(r.avg_out_tokens_per_s) : '—'}</td>
@@ -140,7 +141,7 @@ export async function loadRequests({ skipDurations = false } = {}) {
         }
         tbody.innerHTML = data.map(r => `<tr>
             <td class="mono">${escapeHtml(fmtDateTime(r.timestamp))}</td>
-            <td><span class="badge">${escapeHtml(r.model)}</span></td>
+            <td>${modelName(r.model)}</td>
             <td>${formatSource(r.service_name)}</td>
             <td class="mono">${formatUserCell(r.user_id)}</td>
             <td class="mono">${fmtNum(r.input_tokens)}</td>

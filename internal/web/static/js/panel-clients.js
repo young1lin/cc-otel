@@ -1,3 +1,4 @@
+import { modelName } from './overview.js';
 // Clients panel: per-client (service_name) token & cost accounting for the
 // selected range, backed by /api/clients (claude_pool_requests GROUP BY
 // service_name — the view mirrors the FULL unified pool, Codex included,
@@ -29,7 +30,7 @@ const CHEVRON_SVG = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none"
 function shareBar(share) {
     const pct = (share * 100).toFixed(1);
     return pct + '% '
-        + '<span style="display:inline-block;width:52px;height:6px;border-radius:3px;background:var(--border);vertical-align:middle;overflow:hidden">'
+        + '<span style="display:inline-block;width:38px;height:5px;border-radius:3px;background:var(--border);vertical-align:middle;overflow:hidden">'
         + '<span style="display:block;height:100%;width:' + Math.min(100, share * 100).toFixed(1) + '%;background:var(--accent)"></span></span>';
 }
 
@@ -53,7 +54,7 @@ function rowHtml(r, totalTokens) {
         '<td class="mono">' + ((Number(r.cache_hit_rate) || 0) * 100).toFixed(1) + '%</td>',
         '<td class="cost-val">' + fmtUSD(Number(r.cost_usd) || 0) + '</td>',
         '<td class="mono">' + (Number(r.model_count) || 0) + '</td>',
-        '<td class="mono">' + escapeHtml(days) + '</td>',
+        '<td class="mono">' + escapeHtml(days).replace(' → ', '<br>') + '</td>',
         '</tr>',
     ].join('');
 }
@@ -67,7 +68,7 @@ function modelRowHtml(m, clientTotal) {
     const share = clientTotal > 0 ? total / clientTotal : 0;
     return [
         '<tr>',
-        '<td class="mono">' + escapeHtml(m.model) + '</td>',
+        '<td>' + modelName(m.model) + '</td>',
         '<td class="mono">' + fmtNum(Number(m.request_count) || 0) + '</td>',
         '<td class="mono">' + fmtNum(Number(m.input_tokens) || 0) + '</td>',
         '<td class="mono">' + fmtNum(Number(m.cache_read_tokens) || 0) + '</td>',
@@ -216,6 +217,22 @@ function renderClients(tbody, rows, range) {
     }
 }
 
+function filterClients(tbody) {
+    const field = document.getElementById('clients-search');
+    if (!field) return;
+    const needle = field.value.trim().toLowerCase();
+    let any = false;
+    for (const row of tbody.querySelectorAll('tr.client-row')) {
+        const service = row.dataset.serviceName;
+        const visible = !needle || (service + ' ' + row.cells[0].textContent).toLowerCase().includes(needle);
+        row.hidden = !visible;
+        const detail = row.nextElementSibling;
+        if (detail?.dataset.detailFor === service) detail.hidden = !visible;
+        any ||= visible;
+    }
+    document.getElementById('clients-no-match').hidden = any || !needle || !tbody.querySelector('tr.client-row');
+}
+
 export async function loadClients() {
     const tbody = document.getElementById('clients-tbody');
     if (!tbody) return;
@@ -226,6 +243,7 @@ export async function loadClients() {
         if (!isCurrent()) return;
         const rows = Array.isArray(json.data) ? json.data : [];
         renderClients(tbody, rows, from + '/' + to);
+        filterClients(tbody);
         const countEl = document.getElementById('clients-count');
         if (countEl && countEl.textContent !== String(rows.length)) countEl.textContent = String(rows.length);
         // Include expanded requests in the SSE guard's in-flight round.
@@ -242,6 +260,7 @@ export async function loadClients() {
 export function initPanelClients() {
     document.getElementById('clients-refresh-btn')?.addEventListener('click', () => loadClients());
     const tbody = document.getElementById('clients-tbody');
+    document.getElementById('clients-search')?.addEventListener('input', () => filterClients(tbody));
     // Enter/Space on the chevron bubbles to the same toggle as a row click.
     tbody?.addEventListener('click', (ev) => {
         const tr = ev.target.closest('tr.client-row');

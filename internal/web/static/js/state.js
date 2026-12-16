@@ -6,6 +6,7 @@ export const state = {
     customFrom: '',
     customTo: '',
     isDark: true,
+    layout: 'split',
     chartMetric: 'tokens',
     chartGranularity: 'day',
     selectedDayDate: '',

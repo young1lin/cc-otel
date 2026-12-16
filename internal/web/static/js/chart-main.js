@@ -1,15 +1,23 @@
 import { state } from './state.js';
 import { fmtNum, escapeHtml, rangeToFromTo, fmtHourRange } from './utils.js';
 import { chartColors, getModelColor, mixHex } from './theme.js';
-import { loadDailyData } from './api.js';
+import { loadUsageRows, resetUsageRows } from './api.js';
 import { tokenParts } from './token-math.js';
 import { beginLatestRequest } from './latest-request.js';
 import { makeLegendFocus } from './legend-focus.js';
+
+import { metricValue, visibleBuckets, renderRanking, syncModelFocus } from './overview.js';
+
+let currentModels = [];
+export function selectMainModel(model) {
+    if (state.mainChart) mainLegendFocus.toggle(state.mainChart, currentModels, model);
+}
 
 const mainLegendFocus = makeLegendFocus({
     getFocus: () => state.mainLegendFocus,
     setFocus: (v) => { state.mainLegendFocus = v; },
     getAllBtn: () => document.getElementById('main-legend-all-btn'),
+    onApplied: syncModelFocus,
 });
 
 /**
@@ -61,7 +69,7 @@ export function buildBarTooltip(params, c) {
         `<tr><td colspan="2" style="height:4px"></td></tr>` +
         `<tr><td style="color:${c.mutedText};padding:2px 0">Output</td><td style="font-family:var(--font-mono);text-align:right;padding:2px 0">${fmtNum(parts.output)}</td></tr>` +
         `<tr><td style="color:${c.mutedText};padding:2px 0">Requests</td><td style="font-family:var(--font-mono);text-align:right;padding:2px 0">${raw.request_count}</td></tr>` +
-        `<tr style="border-top:1px solid ${c.axisLine}"><td style="color:${c.mutedText};padding:6px 0 0;font-weight:500">Cost</td><td style="font-family:var(--font-mono);font-weight:600;color:var(--orange);text-align:right;padding:6px 0 0">$${Number(raw.cost_usd || 0).toFixed(4)}</td></tr>` +
+        `<tr style="border-top:1px solid ${c.axisLine}"><td style="color:${c.mutedText};padding:6px 0 0;font-weight:500">Cost</td><td style="font-family:var(--font-mono);font-weight:600;color:var(--cost);text-align:right;padding:6px 0 0">$${Number(raw.cost_usd || 0).toFixed(4)}</td></tr>` +
         `</table>`;
 }
 
@@ -98,16 +106,18 @@ export function makeTokenBarColor(model) {
     };
 }
 
-export async function loadChart({ live = false } = {}) {
+export async function loadChart({ live = false, resize = false } = {}) {
+    // A real chart load starts a new data round. Layout-only redraws share
+    // the current round, including any request that is still in flight.
+    if (!resize) resetUsageRows();
     const isCurrent = beginLatestRequest('main-chart');
+    if (state.layout === 'table') return;
     const { from, to } = rangeToFromTo(state.currentRange);
     try {
-        const json = await loadDailyData({ from, to, page: 1, pageSize: 1000, granularity: state.chartGranularity });
-        if (!isCurrent()) return;
-        const rows = (json.data || json) || [];
-
-        // Newest day on the left, then older (yesterday, …) — matches 7d/30d mental model; YYYY-MM sorts lexicographically
-        const dates  = [...new Set(rows.map(r => r.date))].sort().reverse();
+        const rows = await loadUsageRows(from, to, state.chartGranularity);
+        if (!isCurrent() || state.layout === 'table') return;
+        // ISO day and month keys sort chronologically, just like Rate and Timeline.
+        const dates = [...new Set(rows.map(r => r.date))].sort();
         const models = [...new Set(rows.map(r => r.model))].sort();
 
         // Build O(1) lookup map: "date|model" → row  (replaces O(n²) rows.find)
@@ -117,23 +127,12 @@ export async function loadChart({ live = false } = {}) {
         const c = chartColors();
 
         const isCost = state.chartMetric === 'cost';
-        const isReqs = state.chartMetric === 'requests';
-        function getVal(r) {
-            if (!r) return 0;
-            if (isCost) return r.cost_usd;
-            if (isReqs) return r.request_count;
-            return tokenParts(r).total;
-        }
-        function fmtVal(v) {
-            if (isCost) return '$' + v.toFixed(4);
-            return fmtNum(v);
-        }
-
-        const titleEl = document.getElementById('chart-title');
-        if (titleEl) titleEl.textContent = isCost ? 'Cost' : isReqs ? 'Requests' : 'Token Usage';
-
+        currentModels = models;
+        const getVal = r => metricValue(r, state.chartMetric);
+        const fmtVal = v => (isCost ? '$' : '') + fmtNum(v);
+        const chartEl = document.getElementById('main-chart');
+        const compact = chartEl.clientWidth < 580;
         const dataCount = dates.length;
-        const shortSpan = dataCount <= 2;
         const barMaxW = dataCount === 1 ? 72 : dataCount <= 3 ? 52 : 44;
 
         const series = models.map(model => ({
@@ -147,28 +146,17 @@ export async function loadChart({ live = false } = {}) {
             }),
         }));
 
-        const visibleDates = 14;
-        const hasZoom = dates.length > visibleDates;
-        // Descending dates: left = recent → [0, winPct] is the “latest N days” window
-        const winPct = hasZoom
-            ? Math.round(visibleDates / dates.length * 100)
-            : 100;
-        // Background updates should leave the user's visible date window in place.
-        const zoom = live && hasZoom ? state.mainChart?.getOption().dataZoom?.[0] : null;
-        const dZoomStart = zoom?.start ?? 0;
-        const dZoomEnd = zoom?.end ?? winPct;
-
-        const chartEl = document.getElementById('main-chart');
-        // Few x categories (e.g. All Time + month) still have many series — need extra plot height
-        // so grouped bars and axes are not squashed. Scroll legend keeps one row (no runaway wrap).
-        // Tighter card height: extra bottom margin was for overflow fix, not a tall blank band.
-        // Extra vertical room: legend is NOT inside grid — must keep grid.top > legend block height
-        const h =
-            (dataCount <= 3 ? 280 : dataCount <= 7 ? 320 : 360) + (shortSpan ? 32 : 0);
-        chartEl.style.height = `${Math.min(560, h)}px`;
+        const visibleDates = visibleBuckets(chartEl.clientWidth, dataCount, models.length);
+        const hasZoom = dataCount > visibleDates;
+        // N categories span N - 1 intervals. Open at the latest date on the
+        // right, keep the viewed end on resize, and preserve both edges on SSE.
+        const winPct = hasZoom ? (visibleDates - 1) / (dataCount - 1) * 100 : 100;
+        const zoom = (live || resize) && hasZoom ? state.mainChart?.getOption().dataZoom?.[0] : null;
+        const dZoomEnd = live && zoom ? zoom.end : Math.max(zoom?.end ?? 100, winPct);
+        const dZoomStart = live && zoom ? zoom.start : dZoomEnd - winPct;
 
         const option = {
-            animation: !live,
+            animation: !live && !resize,
             backgroundColor: c.bg,
             tooltip: {
                 trigger: 'item',
@@ -186,13 +174,13 @@ export async function loadChart({ live = false } = {}) {
                     return buildBarTooltip(params, c);
                 },
             },
-            legend: mainLegendFocus.option(models, c, { width: chartEl.clientWidth }),
+            // Keep ECharts selection state, with an accessible HTML legend in either layout.
+            legend: { ...mainLegendFocus.option(models, c), show: false },
             grid: {
-                left: 60,
-                right: 20,
-                top: 68,
-                // slider ~16 + bottom 6 + one line of date labels; was 68 and left a wide dead band
-                bottom: hasZoom ? 50 : 36,
+                left: compact ? 8 : 12,
+                right: 10,
+                top: 20,
+                bottom: hasZoom ? 32 : 6,
                 containLabel: true,
             },
             dataZoom: hasZoom ? [
@@ -235,14 +223,13 @@ export async function loadChart({ live = false } = {}) {
                     color: c.axisLabel,
                     fontSize: 11,
                     align: 'center',
+                    formatter: d => d.length === 10 ? d.slice(5) : d,
                 },
                 axisTick: { alignWithLabel: true },
                 axisLine: { lineStyle: { color: c.axisLine } },
                 splitLine: { show: false },
             },
             yAxis: {
-                name: isCost ? 'USD' : isReqs ? 'Reqs' : 'Tokens',
-                nameTextStyle: { color: c.axisLabel, fontSize: 11 },
                 axisLabel: { color: c.axisLabel, fontSize: 11, formatter: v => fmtVal(v) },
                 axisLine: { show: false },
                 splitLine: { lineStyle: { color: c.splitLine } },
@@ -252,22 +239,14 @@ export async function loadChart({ live = false } = {}) {
 
         if (!state.mainChart) {
             state.mainChart = echarts.init(chartEl, null, { renderer: 'canvas' });
-            window.addEventListener('resize', () => state.mainChart.resize());
+            new ResizeObserver(() => {
+                if (chartEl.clientWidth && (state.mainChart.getWidth() !== chartEl.clientWidth ||
+                    state.mainChart.getHeight() !== chartEl.clientHeight)) loadChart({ resize: true });
+            }).observe(chartEl);
         }
-        // Apply option first, then measure container — resize() before setOption used stale layout
-        // (range/granularity switches were leaving bars/axes misaligned to the box).
+        state.mainChart.resize();
         state.mainChart.setOption(option, true);
         mainLegendFocus.bind(state.mainChart, models);
-        const syncSize = () => {
-            try {
-                state.mainChart.resize();
-            } catch (e) {
-                /* empty */
-            }
-        };
-        requestAnimationFrame(() => {
-            syncSize();
-            requestAnimationFrame(syncSize);
-        });
+        renderRanking(rows, state.chartMetric);
     } catch (e) { if (isCurrent()) console.error('chart:', e); }
 }

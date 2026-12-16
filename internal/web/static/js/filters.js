@@ -1,3 +1,4 @@
+import { layoutMode } from './overview.js';
 import { state } from './state.js';
 import { toYMD, getTodayYMD, isValidYMD } from './utils.js';
 import { syncGranularityButtons } from './granularity.js';
@@ -28,18 +29,13 @@ export function buildDayDropdown() {
         btn.addEventListener('click', () => {
             state.selectedDayDate = i === 0 ? '' : dateStr;
             dayDropdown.classList.remove('open');
-            dayDropdownBtn.innerHTML = (i === 0 ? 'Today' : label + ' ' + dateStr) + ' <span class="dropdown-arrow">&#9662;</span>';
-            document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
-            dayDropdownBtn.classList.add('active');
             state.currentRange = 'single-day';
             state.customFrom = dateStr;
             state.customTo = dateStr;
             if (state.customRangeFlatpickr) {
                 state.customRangeFlatpickr.setDate([dateStr, dateStr], false);
             }
-            const crw = document.getElementById('custom-range-wrap');
-            if (crw) crw.classList.remove('is-active');
-            document.getElementById('granularity-switch').style.display = 'none';
+            syncRangeNavUIFromState();
             onResetPages(); onChange();
             buildDayDropdown();
             syncURLFromState();
@@ -54,13 +50,8 @@ export function resetToToday() {
     state.customTo = '';
     state.selectedDayDate = '';
     if (state.customRangeFlatpickr) state.customRangeFlatpickr.clear();
-    const crw = document.getElementById('custom-range-wrap');
-    if (crw) crw.classList.remove('is-active');
-    document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
-    dayDropdownBtn.classList.add('active');
-    dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
+    syncRangeNavUIFromState();
     dayDropdown.classList.remove('open');
-    document.getElementById('granularity-switch').style.display = 'none';
     onResetPages();
     onChange();
     syncURLFromState();
@@ -72,12 +63,12 @@ function formatDayDropdownBtnHTML(dateStr) {
     if (dateStr === t) return `Today ${arrow}`;
     const yest = new Date();
     yest.setDate(yest.getDate() - 1);
-    if (dateStr === toYMD(yest)) return `Yesterday ${dateStr} ${arrow}`;
     const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
     if (!mm) return `Today ${arrow}`;
     const d = new Date(Number(mm[1]), Number(mm[2]) - 1, Number(mm[3]), 12, 0, 0, 0);
     const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    return `${wd[d.getDay()]} ${dateStr} ${arrow}`;
+    const label = dateStr === toYMD(yest) ? 'Yesterday' : wd[d.getDay()];
+    return `<span class="day-prefix">${label} ${mm[1]}-</span>${mm[2]}-${mm[3]} ${arrow}`;
 }
 
 export function initCustomRangePicker() {
@@ -91,6 +82,7 @@ export function initCustomRangePicker() {
     const syncMonth = () => queueMicrotask(() => monthPicker?.sync());
     state.customRangeFlatpickr = flatpickr(el, {
         onReady(_dates, _value, calendar) {
+            calendar.altInput?.setAttribute('aria-label', el.getAttribute('aria-label'));
             const month = calendar.monthsDropdownContainer;
             if (!month) return;
             month.id = 'calendar-month';
@@ -144,15 +136,11 @@ export function initCustomRangePicker() {
             let f = toYMD(selectedDates[0]);
             let t = toYMD(selectedDates[1]);
             if (f > t) { const x = f; f = t; t = x; }
-            document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
-            const crw = document.getElementById('custom-range-wrap');
-            if (crw) crw.classList.add('is-active');
             state.currentRange = 'custom';
             state.customFrom = f;
             state.customTo = t;
             state.selectedDayDate = '';
-            dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
-            document.getElementById('granularity-switch').style.display = 'none';
+            syncRangeNavUIFromState();
             onResetPages();
             onChange();
             buildDayDropdown();
@@ -162,47 +150,18 @@ export function initCustomRangePicker() {
 }
 
 export function syncRangeNavUIFromState() {
-    document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
-    const crw = document.getElementById('custom-range-wrap');
-    if (crw) {
-        if (state.currentRange === 'custom') crw.classList.add('is-active');
-        else crw.classList.remove('is-active');
-    }
-    const granSwitch = document.getElementById('granularity-switch');
-    syncGranularityButtons(
-        document.querySelectorAll('#granularity-switch .gran-btn'),
-        state.chartGranularity,
-    );
-    granSwitch.style.display = state.currentRange === 'all' ? '' : 'none';
-
-    if (state.currentRange === 'custom') {
-        dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
-        return;
-    }
-    if (state.currentRange === 'today') {
-        dayDropdownBtn.classList.add('active');
-        dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
-        return;
-    }
-    if (state.currentRange === 'single-day') {
-        dayDropdownBtn.classList.add('active');
-        dayDropdownBtn.innerHTML = formatDayDropdownBtnHTML(state.customFrom);
-        return;
-    }
-    if (state.currentRange === 'week') {
-        document.querySelector('.range-btn[data-range="week"]')?.classList.add('active');
-        dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
-        return;
-    }
-    if (state.currentRange === 'month') {
-        document.querySelector('.range-btn[data-range="month"]')?.classList.add('active');
-        dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
-        return;
-    }
-    if (state.currentRange === 'all') {
-        document.querySelector('.range-btn[data-range="all"]')?.classList.add('active');
-        dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
-    }
+    const { currentRange } = state;
+    const single = currentRange === 'single-day';
+    dayDropdownBtn.innerHTML = formatDayDropdownBtnHTML(single ? state.customFrom : getTodayYMD());
+    document.querySelectorAll('.range-btn').forEach(button => {
+        const active = button.dataset.range === (single ? 'today' : currentRange);
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
+    document.getElementById('custom-range-wrap').classList.toggle('is-active', currentRange === 'custom');
+    if (currentRange !== 'all') state.chartGranularity = 'day';
+    syncGranularityButtons(document.querySelectorAll('#granularity-switch .gran-btn'), state.chartGranularity);
+    document.getElementById('granularity-switch').style.display = currentRange === 'all' ? '' : 'none';
 }
 
 // Default = pushState so range/day clicks create back-able history entries.
@@ -228,6 +187,7 @@ export function syncURLFromState({ replace = false } = {}) {
             p.set('granularity', 'month');
         }
     }
+    if (state.layout !== 'split') p.set('layout', state.layout);
     const qs = p.toString();
     const next = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     const cur = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -238,6 +198,7 @@ export function syncURLFromState({ replace = false } = {}) {
 
 export function applyStateFromURL() {
     const params = new URLSearchParams(location.search);
+    state.layout = layoutMode(params.get('layout'));
     const from = params.get('from') || '';
     const to = params.get('to') || '';
     const rangeParam = (params.get('range') || '').trim().toLowerCase();
@@ -269,7 +230,6 @@ export function applyStateFromURL() {
         state.customFrom = date;
         state.customTo = date;
         state.selectedDayDate = date === getTodayYMD() ? '' : date;
-        state.chartGranularity = 'day';
         if (state.customRangeFlatpickr) {
             try { state.customRangeFlatpickr.setDate([date, date], false); } catch (_) {}
         }
@@ -278,40 +238,12 @@ export function applyStateFromURL() {
     }
 
     const allowed = new Set(['today', 'week', 'month', 'all']);
-    let r = allowed.has(rangeParam) ? rangeParam : null;
-    if (!r) {
-        if (!location.search) {
-            state.currentRange = 'today';
-            state.customFrom = '';
-            state.customTo = '';
-            state.selectedDayDate = '';
-            state.chartGranularity = 'day';
-            if (state.customRangeFlatpickr) {
-                try { state.customRangeFlatpickr.clear(); } catch (_) {}
-            }
-            const crwE = document.getElementById('custom-range-wrap');
-            if (crwE) crwE.classList.remove('is-active');
-            finish();
-            return;
-        }
-        r = 'today';
-    }
-
-    state.currentRange = r;
+    state.currentRange = allowed.has(rangeParam) ? rangeParam : 'today';
     state.customFrom = '';
     state.customTo = '';
     state.selectedDayDate = '';
-    if (state.customRangeFlatpickr) {
-        try { state.customRangeFlatpickr.clear(); } catch (_) {}
-    }
-    const crwClear = document.getElementById('custom-range-wrap');
-    if (crwClear) crwClear.classList.remove('is-active');
-
-    if (r === 'all' && (gran === 'month' || gran === 'day')) {
-        state.chartGranularity = gran;
-    } else {
-        state.chartGranularity = 'day';
-    }
+    state.customRangeFlatpickr?.clear();
+    state.chartGranularity = state.currentRange === 'all' && gran === 'month' ? 'month' : 'day';
     finish();
 }
 
@@ -339,23 +271,11 @@ export function initFilters(opts = {}) {
     document.querySelectorAll('.range-btn[data-range]').forEach(btn => {
         btn.addEventListener('click', () => {
             if (btn.id === 'day-dropdown-btn') return;
-            document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
             state.currentRange = btn.dataset.range;
             state.customFrom = ''; state.customTo = '';
             state.selectedDayDate = '';
-            if (state.currentRange !== 'all') {
-                state.chartGranularity = 'day';
-                syncGranularityButtons(
-                    document.querySelectorAll('#granularity-switch .gran-btn'),
-                    state.chartGranularity,
-                );
-            }
-            if (state.customRangeFlatpickr) state.customRangeFlatpickr.clear();
-            const crw = document.getElementById('custom-range-wrap');
-            if (crw) crw.classList.remove('is-active');
-            dayDropdownBtn.innerHTML = 'Today <span class="dropdown-arrow">&#9662;</span>';
-            document.getElementById('granularity-switch').style.display = state.currentRange === 'all' ? '' : 'none';
+            state.customRangeFlatpickr?.clear();
+            syncRangeNavUIFromState();
             onResetPages(); onChange();
             syncURLFromState();
         });
@@ -363,8 +283,10 @@ export function initFilters(opts = {}) {
 
     document.querySelectorAll('.metric-sw-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-            document.querySelectorAll('.metric-sw-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            document.querySelectorAll('.metric-sw-btn').forEach(b => {
+                b.classList.toggle('active', b === btn);
+                b.setAttribute('aria-pressed', String(b === btn));
+            });
             state.chartMetric = btn.dataset.metric;
             onMetricChange();
         });

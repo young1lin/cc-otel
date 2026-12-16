@@ -94,9 +94,13 @@ export function makeLegendFocus({ getFocus, setFocus, getAllBtn, onApplied }) {
         chart.off('legendselectchanged');
         chart.on('legendselectchanged', (params) => {
             if (chart.__legendFocusApplying) return;
-            setFocus(getFocus() === params.name ? null : params.name);
-            apply(chart, models);
+            toggle(chart, models, params.name);
         });
+    }
+
+    function toggle(chart, models, name) {
+        setFocus(getFocus() === name ? null : name);
+        apply(chart, models);
     }
 
     function clear(chart, models) {
@@ -104,5 +108,5 @@ export function makeLegendFocus({ getFocus, setFocus, getAllBtn, onApplied }) {
         apply(chart, models);
     }
 
-    return { option, apply, bind, clear, syncAllBtn };
+    return { option, apply, bind, toggle, clear, syncAllBtn };
 }

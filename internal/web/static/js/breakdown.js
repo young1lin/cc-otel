@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { fmtUSD, fmtPct, fmtTokens, escapeHtml, rangeToFromTo } from './utils.js';
+import { fmtUSD, fmtPct, fmtTokens, escapeHtml, metricValueHtml, rangeToFromTo } from './utils.js';
 import { chartColors, getModelFamily, getPieSliceColor } from './theme.js';
 import { loadDailyData } from './api.js';
 import { cacheHitParts, tokenParts } from './token-math.js';
@@ -56,8 +56,8 @@ function describeSlice(item, pin = false) {
     if (!data) return;
     if (pin) data.selected = item;
     const selected = item || data.selected;
-    breakdownSelectedEl.textContent = selected
-        ? `${selected.name} · ${selected.valueText} · ${selected.shareText}`
+    breakdownSelectedEl.innerHTML = selected
+        ? `${escapeHtml(selected.name)} · ${metricValueHtml(data.kind, selected.valueText)} · ${escapeHtml(selected.shareText)}`
         : '';
 }
 
@@ -95,7 +95,7 @@ function orderPieItemsByFamily(items) {
     return famKeys.flatMap((f) => byFam.get(f));
 }
 
-function renderBreakdownPie({ cfg, items, total }) {
+function renderBreakdownPie({ kind, cfg, items, total }) {
     const chart = ensureBreakdownChart();
 
     const c = chartColors();
@@ -125,7 +125,7 @@ function renderBreakdownPie({ cfg, items, total }) {
             backgroundColor: c.tooltipBg, borderColor: c.tooltipBorder, borderWidth: 1,
             textStyle: { color: c.tooltipText, fontSize: 12 },
             formatter({ data: d }) {
-                return `${escapeHtml(d.name)}<br>${escapeHtml(d.valueText)} · ${escapeHtml(d.shareText)}`;
+                return `${escapeHtml(d.name)}<br>${metricValueHtml(kind, d.valueText)} · ${escapeHtml(d.shareText)}`;
             },
         },
         series: [{
@@ -171,6 +171,7 @@ async function openBreakdownModal(kind, anchorEl) {
     const tbody = document.getElementById('cost-tbody');
     const message = document.getElementById('breakdown-message');
     document.getElementById('cost-title').textContent = cfg.title;
+    costModal.setAttribute('data-metric', kind);
     costColValue.textContent = cfg.col;
     state.breakdownLast = null;
     viewGroup.hidden = piePanel.hidden = breakdownTableEl.hidden = true;
@@ -234,7 +235,7 @@ async function openBreakdownModal(kind, anchorEl) {
             const share = total > 0 ? (it.v / total * 100).toFixed(1) + '%' : '—';
             return `<tr>
                 <td>${escapeHtml(it.model)}</td>
-                <td>${escapeHtml(cfg.fmt(it.v))}</td>
+                <td>${metricValueHtml(kind, cfg.fmt(it.v))}</td>
                 ${additive ? `<td>${share}</td>` : ''}
             </tr>`;
         }).join('');

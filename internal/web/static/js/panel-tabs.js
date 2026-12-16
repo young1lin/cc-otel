@@ -7,7 +7,10 @@ export function activatePanel(panelName, { onActivate = () => {}, notify = true,
     const panel = doc.getElementById('panel-' + panelName);
     if (!btn || !panel) return false;
 
-    buttons.forEach((button) => button.classList.remove('active'));
+    buttons.forEach(button => {
+        button.classList.remove('active');
+        button.setAttribute?.('aria-pressed', String(button === btn));
+    });
     panels.forEach((item) => item.classList.remove('active'));
     btn.classList.add('active');
     panel.classList.add('active');

@@ -105,6 +105,52 @@ test('makeTokenBarColor falls back to a flat color when the datum carries no raw
     } finally { state.chartMetric = prevMetric; }
 });
 
+test('overview runs oldest to newest with values aligned and the latest window on the right', async t => {
+    const saved = { ...state };
+    const { document, fetch } = globalThis;
+    t.after(() => {
+        Object.assign(state, saved);
+        Object.assign(globalThis, { document, fetch });
+    });
+    const el = { style: {}, clientWidth: 900 };
+    globalThis.document = { getElementById: () => el };
+    let dates = Array.from({ length: 20 }, (_, i) => '2026-12-' + String(20 - i).padStart(2, '0'));
+    globalThis.fetch = async () => ({
+        ok: true,
+        json: async () => ({ data: dates.map((date, i) => ({ date, model: 'm', request_count: i + 1 })) }),
+    });
+    let option;
+    state.chartMetric = 'requests';
+    state.mainChart = {
+        setOption(value) { option = value; },
+        getOption() { return option; },
+        resize() {}, off() {}, on() {},
+    };
+    await loadChart();
+    assert.deepEqual(option.xAxis.data, [...dates].reverse());
+    assert.deepEqual(option.series[0].data.map(point => point.raw.date), option.xAxis.data);
+    assert.equal(option.series[0].data.at(-1).value, 1);
+    assert.equal(option.xAxis.axisLabel.formatter('2026-12-09'), '12-09');
+    for (const window of option.dataZoom) {
+        assert.equal(window.end, 100);
+        assert.equal(Math.round(window.start * 19 / 100), 6); // last 14 days
+    }
+    el.clientWidth = 390;
+    await loadChart({ resize: true });
+    assert.equal(option.dataZoom[0].end, 100);
+    assert.equal(Math.round(option.dataZoom[0].start * 19 / 100), 13); // last week
+    option.dataZoom[0].end = 65;
+    await loadChart({ resize: true });
+    assert.equal(option.dataZoom[0].end, 65);
+
+    dates = ['2027-01', '2026-11', '2026-12'];
+    state.chartGranularity = 'month';
+    await loadChart();
+    assert.deepEqual(option.xAxis.data, ['2026-11', '2026-12', '2027-01']);
+    assert.equal(option.xAxis.axisLabel.formatter('2027-01'), '2027-01');
+    assert.deepEqual(option.dataZoom, []);
+});
+
 test('main chart isolates one model, preserves live zoom and resets stale selections', async (t) => {
     const saved = { ...state };
     const { document, fetch, requestAnimationFrame } = globalThis;

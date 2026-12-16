@@ -182,3 +182,33 @@ export const startDatabaseImport = (jobID) =>
 
 export const deleteDatabaseImport = (jobID) =>
     sendJSON('/api/import' + qs({ job_id: jobID }), 'DELETE', null);
+
+// The overview, day table and calendar share the same grouped rows. Keep
+// only this refresh round, so live updates and explicit refreshes see new data.
+const usageRequests = new Map();
+
+export function resetUsageRows() {
+    usageRequests.clear();
+}
+
+export function loadUsageRows(from, to, granularity = 'day') {
+    const key = [from, to, granularity].join('/');
+    if (!usageRequests.has(key)) {
+        const task = readUsagePages(from, to, granularity);
+        usageRequests.set(key, task);
+        task.catch(() => {
+            if (usageRequests.get(key) === task) usageRequests.delete(key);
+        });
+    }
+    return usageRequests.get(key);
+}
+
+async function readUsagePages(from, to, granularity) {
+    const rows = [];
+    for (let page = 1; ; page++) {
+        const result = await loadDailyData({ from, to, page, pageSize: 2000, granularity });
+        const batch = Array.isArray(result) ? result : result.data || [];
+        rows.push(...batch);
+        if (!batch.length || !(rows.length < result.total)) return rows;
+    }
+}

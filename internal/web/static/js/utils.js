@@ -20,6 +20,12 @@ export function fmtUSD(v) {
     return '$' + n.toFixed(4);
 }
 
+// Only the formatted amount gets the cost color, never its model or share.
+export function metricValueHtml(metric, formatted) {
+    const text = escapeHtml(formatted);
+    return metric === 'cost' ? `<span class="cost-val">${text}</span>` : text;
+}
+
 export function fmtPct(p) {
     if (!Number.isFinite(p)) return '—';
     return p.toFixed(1) + '%';

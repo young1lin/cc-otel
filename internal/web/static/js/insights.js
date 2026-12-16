@@ -1,61 +1,18 @@
 import { state } from './state.js';
-import { fmtNum, fmtUSD, escapeHtml } from './utils.js';
-import { loadCalendarData, loadDailyData } from './api.js';
+import { fmtNum, fmtUSD, escapeHtml, metricValueHtml } from './utils.js';
+import { loadCalendarData, loadUsageRows } from './api.js';
 import { tokenParts } from './token-math.js';
 
 let openPopoverFn = () => {};
 let closePopoverFn = () => {};
 let selectDateFn = () => {};
 
-export function ensureInsightsBar() {
-    if (document.getElementById('insights-bar')) return;
-    const anchor = document.querySelector('.kpi-row');
-    if (!anchor) return;
-    const bar = document.createElement('div');
-    bar.id = 'insights-bar';
-    bar.className = 'insights-bar';
-    bar.style.display = 'none';
-    bar.innerHTML = `
-        <div class="insights-main">
-            <div class="usage-calendar-visual">
-                <div class="usage-calendar-visual-head">
-                    <div class="usage-calendar-headline mono" id="usage-calendar-headline">Usage Calendar</div>
-                    <div class="usage-calendar-legend" aria-hidden="true">
-                        <span>Less</span>
-                        <span class="usage-calendar-swatch level-0"></span>
-                        <span class="usage-calendar-swatch level-1"></span>
-                        <span class="usage-calendar-swatch level-2"></span>
-                        <span class="usage-calendar-swatch level-3"></span>
-                        <span class="usage-calendar-swatch level-4"></span>
-                        <span class="usage-calendar-swatch level-5"></span>
-                        <span>More</span>
-                    </div>
-                </div>
-                <div class="usage-calendar-body">
-                    <div class="usage-calendar-weekdays" aria-hidden="true">
-                        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
-                    </div>
-                    <div class="usage-calendar-scroll">
-                        <div class="usage-calendar-months" id="usage-calendar-months" aria-hidden="true"></div>
-                        <div class="usage-calendar-grid" id="usage-calendar-grid" aria-label="Daily usage calendar"></div>
-                        <div class="usage-calendar-dates mono" id="usage-calendar-dates" aria-hidden="true"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <button type="button" class="insights-details-btn" id="insights-details-btn" title="Show details">Details</button>
-    `;
-    anchor.insertAdjacentElement('afterend', bar);
-
-    document.getElementById('insights-details-btn')?.addEventListener('click', () => openInsightsModal());
-}
-
 export function setInsightsVisible(show) {
-    ensureInsightsBar();
-    const bar = document.getElementById('insights-bar');
-    if (!bar) return;
-    bar.style.display = show ? '' : 'none';
-    if (!show) closeInsightsModal();
+    document.getElementById('insights-bar').hidden = !show;
+    if (!show) {
+        state.insightsReqId++;
+        closeInsightsModal();
+    }
 }
 
 function selectMetric(metric) {
@@ -184,7 +141,7 @@ function calendarSpanDays(from, to) {
     const start = parseYMDLocal(from);
     const end = parseYMDLocal(to);
     if (!start || !end || end < start) return 0;
-    return Math.floor((end - start) / 86400000) + 1;
+    return Math.round((end - start) / 86400000) + 1;
 }
 
 function buildCalendarStrip(days, from, to) {
@@ -274,22 +231,42 @@ export function topEntry(map, key) {
     return { model: bestM, value: bestV };
 }
 
-function renderUsageCalendar(days, from, to) {
-    const gridEl = document.getElementById('usage-calendar-grid');
-    if (!gridEl) return;
+let previousStrip = '';
 
-    const rows = Array.isArray(days) ? [...days].sort((a, b) => String(a.date).localeCompare(String(b.date))) : [];
-    const metric = state.chartMetric || 'tokens';
+function renderActivityStrip({ calendarRows: rows, gridFrom, to, activeDays }) {
+    const metric = state.chartMetric;
     const values = rows.map(r => calendarMetricValue(r, metric));
-    const activeRows = rows.filter(r => calendarMetricValue(r, metric) > 0);
-    const activeDays = activeRows.length || rows.length;
+    const spanDays = calendarSpanDays(gridFrom, to);
+    // Keep every date directly selectable in short ranges. Longer ranges
+    // open the full calendar, with its weekday labels and date drill-down.
+    const count = document.getElementById('active-day-count');
+    count.textContent = activeDays + ' / ' + spanDays;
+    const strip = document.getElementById('activity-strip');
+    const twoRows = spanDays > 7 && spanDays <= 31;
+    strip.classList.toggle('month-strip', twoRows);
+    if (twoRows) strip.style.setProperty('--day-columns', Math.ceil(spanDays / 2));
+    const summary = spanDays > 31
+        ? '<button type="button" class="calendar-link">View calendar ›</button>'
+        : buildCalendarStrip(rows, gridFrom, to).map(({ date, data }) => {
+            const value = calendarMetricValue(data || {}, metric);
+            const level = calendarIntensityLevel(value, values);
+            const label = escapeHtml(date + ' · ' + fmtMetricValue(metricKey(metric), value) + ' ' + metric);
+            return '<button type="button" class="usage-calendar-cell level-' + level + '" data-date="' +
+                date + '" title="' + label + '" aria-label="' + label + '"></button>';
+        }).join('');
+    if (previousStrip !== summary) {
+        previousStrip = summary;
+        strip.innerHTML = summary;
+    }
+}
+
+function renderUsageCalendar({ calendarRows: rows, gridFrom, to, activeDays }, metric) {
+    const gridEl = document.getElementById('usage-calendar-grid');
+    const values = rows.map(r => calendarMetricValue(r, metric));
     const total = values.reduce((sum, v) => sum + v, 0);
     const avg = activeDays > 0 ? total / activeDays : 0;
-
-    const gridFrom = (state.currentRange === 'all' && rows[0]?.date) ? rows[0].date : from;
     const grid = buildCalendarGrid(rows, gridFrom, to);
-    const spanDays = calendarSpanDays(gridFrom, to);
-    const mode = calendarLayoutMode(grid.weekCount, spanDays, state.currentRange);
+    const mode = calendarLayoutMode(grid.weekCount, calendarSpanDays(gridFrom, to), state.currentRange);
     const renderCells = mode === 'strip' ? buildCalendarStrip(rows, gridFrom, to) : grid.cells;
     const renderCols = mode === 'strip' ? renderCells.length : grid.weekCount;
     const bodyEl = document.querySelector('.usage-calendar-body');
@@ -360,7 +337,7 @@ function renderUsageCalendar(days, from, to) {
     gridEl.querySelectorAll('.usage-calendar-cell:not(.is-padding)').forEach(btn => {
         btn.addEventListener('click', () => {
             const date = btn.getAttribute('data-date');
-            if (date) selectDateFn(date);
+            if (date) { closeInsightsModal(); selectDateFn(date); }
         });
     });
 }
@@ -371,6 +348,7 @@ function renderInsightsDetails() {
     const metricSel = document.querySelector('#insights-metric [aria-pressed="true"]');
     const modelSel = document.getElementById('insights-model');
     const metric = metricSel?.dataset.insMetric || 'tokens';
+    renderUsageCalendar(insightsData, metric);
     document.querySelectorAll('.ins-value').forEach(th => { th.textContent = metricSel.textContent; });
     const key = metricKey(metric);
     const selectedModel = modelSel?.value || '';
@@ -385,7 +363,7 @@ function renderInsightsDetails() {
         topSummary.textContent = top.model;
     }
     if (topAlt) {
-        topAlt.textContent = `${fmtMetricValue(metric, top.value)} · ${Number.isFinite(share) ? share.toFixed(1) + '% of total' : '—'}`;
+        topAlt.innerHTML = `${metricValueHtml(metric, fmtMetricValue(metric, top.value))} · ${Number.isFinite(share) ? share.toFixed(1) + '% of total' : '—'}`;
     }
 
     const activeEl = document.getElementById('ins-active-days-list');
@@ -436,7 +414,7 @@ function renderInsightsDetails() {
                 <td class="mono">${escapeHtml(date)}</td>
                 <td class="mono">${escapeHtml(top1)}</td>
                 <td class="mono">${escapeHtml(rankText)}</td>
-                <td class="mono">${escapeHtml(valueText)}</td>
+                <td class="mono">${metricValueHtml(metric, valueText)}</td>
                 <td class="mono">${escapeHtml(shareText)}</td>
             </tr>`;
         }).join('');
@@ -456,7 +434,7 @@ function renderInsightsDetails() {
             return `<tr>
                 <td class="mono">${i + 1}</td>
                 <td class="mono">${escapeHtml(it.model)}</td>
-                <td class="mono">${escapeHtml(fmtMetricValue(metric, it.value))}</td>
+                <td class="mono">${metricValueHtml(metric, fmtMetricValue(metric, it.value))}</td>
                 <td class="mono">${Number.isFinite(sh) ? sh.toFixed(1) + '%' : '—'}</td>
             </tr>`;
         }).join('');
@@ -464,15 +442,13 @@ function renderInsightsDetails() {
 }
 
 export async function loadInsights(from, to) {
-    ensureInsightsBar();
     const myId = ++state.insightsReqId;
     try {
-        const [calendarJson, json] = await Promise.all([
+        const [calendarJson, rows] = await Promise.all([
             loadCalendarData({ from, to }),
-            loadDailyData({ from, to, page: 1, pageSize: 2000, granularity: 'day' }),
+            loadUsageRows(from, to),
         ]);
         const calendarRows = (calendarJson.data || calendarJson) || [];
-        const rows = (json.data || json) || [];
         if (myId !== state.insightsReqId) return;
 
         if (!calendarRows.length && !rows.length) {
@@ -480,7 +456,9 @@ export async function loadInsights(from, to) {
             return;
         }
 
-        renderUsageCalendar(calendarRows, from, to);
+        const gridFrom = state.currentRange === 'all' && calendarRows.length
+            ? calendarRows.reduce((date, row) => row.date < date ? row.date : date, calendarRows[0].date)
+            : from;
 
         const byDate = new Map();
         const byModel = new Map();
@@ -517,7 +495,7 @@ export async function loadInsights(from, to) {
             dayTotals.set(date, dt);
         }
 
-        const activeDays = byDate.size || 1;
+        const activeDays = byDate.size || calendarRows.length;
         let totalTokens = 0, totalCost = 0, totalReqs = 0;
         for (const v of byModel.values()) {
             totalTokens += v.tokens;
@@ -528,8 +506,7 @@ export async function loadInsights(from, to) {
         const models = [...byModel.keys()].sort();
         const dates = [...byDayModel.keys()].sort().reverse();
         state.insightsData = {
-            from, to,
-            activeDays,
+            from, to, gridFrom, calendarRows, activeDays,
             activeDates: [...byDate.keys()].sort(),
             totals: { tokens: totalTokens, cost: totalCost, reqs: totalReqs },
             byModel,
@@ -549,8 +526,8 @@ export async function loadInsights(from, to) {
             if (models.includes(current)) modelSel.value = current;
         }
 
-        renderInsightsDetails();
-
+        renderActivityStrip(state.insightsData);
+        if (state.insightsModal?.open) renderInsightsDetails();
         setInsightsVisible(true);
     } catch (e) {
         console.error('insights:', e);
@@ -571,5 +548,10 @@ export function initInsightsModal(opts = {}) {
         selectMetric(button.dataset.insMetric);
         renderInsightsDetails();
     });
-    ensureInsightsBar();
+    document.getElementById('insights-details-btn').addEventListener('click', openInsightsModal);
+    document.getElementById('activity-strip').addEventListener('click', event => {
+        const btn = event.target.closest('button');
+        if (btn?.dataset.date) selectDateFn(btn.dataset.date);
+        else if (btn) openInsightsModal();
+    });
 }

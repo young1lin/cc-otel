@@ -13,6 +13,8 @@ export async function loadSessions() {
         const json = await loadSessionsData({ from, to, page, pageSize });
         if (!isCurrent() || state.source !== sourceAtStart) return;
         paging.sessions.total = json.total || 0;
+        const count = document.getElementById('session-count');
+        if (count) count.textContent = paging.sessions.total.toLocaleString('en-US') + (paging.sessions.total === 1 ? ' session' : ' sessions');
         const rows = json.data || [];
         const tbody = document.getElementById('sessions-tbody');
         if (rows.length === 0) {
@@ -21,7 +23,7 @@ export async function loadSessions() {
             return;
         }
         tbody.innerHTML = rows.map(s => `<tr>
-            <td><span class="badge">${escapeHtml(truncate(s.session_id, 16))}</span></td>
+            <td><span class="badge" title="${escapeHtml(s.session_id)}">${escapeHtml(truncate(s.session_id, 16))}</span></td>
             <td class="mono">${formatUserCell(s.user_id)}</td>
             <td class="mono">${escapeHtml(fmtDateTime(s.start_time))}</td>
             <td class="mono">${s.request_count}</td>

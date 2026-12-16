@@ -10,7 +10,7 @@ import {
     getModelColor, getModelFamily, hashModelName, mixHex,
 } from './js/theme.js';
 import {
-    loadStatusData, loadDashboardData, loadDailyData,
+    loadStatusData, loadDashboardData,
     loadSessionsData, loadRequestsData, loadDurationsData, loadModelsData,
 } from './js/api.js';
 import { initSSE } from './js/sse.js';
@@ -21,7 +21,8 @@ import {
 } from './js/filters.js';
 import { initBreakdownModal } from './js/breakdown.js';
 import { loadInsights, setInsightsVisible, initInsightsModal } from './js/insights.js';
-import { loadChart, buildBarTooltip } from './js/chart-main.js';
+import { initOverview, syncLayout } from './js/overview.js';
+import { loadChart, selectMainModel } from './js/chart-main.js';
 import {
     refreshDailyPanel,
     setDailyDetailView, updateDailyViewControls, initPanelDaily, initIntradayBucketDropdown,
@@ -143,11 +144,11 @@ async function loadDashboard() {
         const { from, to } = rangeToFromTo(state.currentRange);
         const d = await loadDashboardData(from, to);
         if (!isCurrent()) return;
-        document.getElementById('h-cost').textContent   = '$' + (d.total_cost_usd ?? 0).toFixed(4);
+        document.getElementById('h-cost').textContent   = '$' + (d.total_cost_usd ?? 0).toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
         document.getElementById('h-input').textContent  = fmtNum(d.total_input_tokens);
         document.getElementById('h-output').textContent = fmtNum(d.total_output_tokens);
         document.getElementById('h-cache').textContent  = ((d.cache_hit_rate ?? 0) * 100).toFixed(1) + '%';
-        document.getElementById('h-reqs').textContent   = d.request_count ?? 0;
+        document.getElementById('h-reqs').textContent   = (d.request_count ?? 0).toLocaleString('en-US');
         // For multi-day ranges, show quick insights (Avg/day + Top models).
         if (from && to && from !== to) {
             await loadInsights(from, to);
@@ -185,12 +186,13 @@ function loadAll({ live = false } = {}) {
     // invalidate other requests, such as a newly expanded client detail.
     if (!live) {
         invalidateRequestContext();
+        state.insightsReqId++;
         updateDailyViewControls();
     }
     // Awaiting the full round lets the SSE refresh guard (sse.js) coalesce
     // overlapping rounds instead of piling slow queries server-side
     // (R4 review A5-F2).
-    return Promise.allSettled([loadDashboard(), loadChart({ live }), refreshPanel()]);
+    return Promise.allSettled([loadChart({ live }), loadDashboard(), refreshPanel()]);
 }
 
 function selectCalendarDate(date) {
@@ -251,7 +253,10 @@ const filters = Array.from(document.querySelectorAll('select[data-picker]'), enh
 initTheme({
     onThemeChange: () => {
         filters.forEach(picker => picker?.sync());
-        if (state.mainChart) loadChart();
+        document.querySelectorAll('.model-name').forEach(el => {
+            el.style.setProperty('--model', getModelColor(el.textContent));
+        });
+        if (state.mainChart) loadChart({ resize: true });
         if (state.rateChart && document.querySelector('.panel.active')?.id === 'panel-rate') loadRate();
         if (activePanelName() === 'daily' && state.dailyDetailView !== 'day') refreshDailyPanel();
         if (state.customRangeFlatpickr && typeof state.customRangeFlatpickr.redraw === 'function') {
@@ -262,8 +267,8 @@ initTheme({
 initFilters({
     onChange: () => loadAll(),
     onMetricChange: () => {
+        loadChart({ resize: true });
         loadDashboard();
-        loadChart();
         if (activePanelName() === 'daily') refreshDailyPanel();
     },
     onResetPages: () => resetPages(),
@@ -288,6 +293,15 @@ initCursorImport({ onImported: () => loadAll() });
 applySourceFromURL();
 syncSourceTabsUI();
 applyStateFromURL();
+initOverview({
+    openPopover, closePopover,
+    onModel: selectMainModel,
+    onLayout: () => {
+        syncURLFromState({ replace: true });
+        loadChart({ resize: true });
+    },
+});
+document.getElementById('sessions-refresh-btn').addEventListener('click', loadSessions);
 loadModelFilter();
 loadAll();
 initSSE({
@@ -301,6 +315,7 @@ window.addEventListener('popstate', () => {
     applySourceFromURL(); // rewrites any legacy ?source= link
     syncSourceTabsUI();
     applyStateFromURL();
+    syncLayout();
     loadAll();
 });
 
