@@ -2,7 +2,11 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"math"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -993,5 +997,123 @@ func TestGenericQueriesIncludeCodexRows(t *testing.T) {
 	}
 	if !seen {
 		t.Fatal("codex mirror lost the codex row")
+	}
+}
+
+// TestCleanupLedgerPrunesByImportedAt pins the 2026-12 split: import_ledger has
+// its own window (ledger_retention_days) and Cleanup no longer touches it.
+// 7,000 rows past the cutoff — more than one prune batch — go, 5,000 stay.
+func TestCleanupLedgerPrunesByImportedAt(t *testing.T) {
+	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "ledger.db")}
+	database, err := Init(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	repo := NewRepository(database)
+	defer repo.Close()
+	ctx := context.Background()
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ins = "INSERT INTO import_ledger(uuid, imported_at, source_db, table_name) VALUES(?, ?, 'src', 'api_requests')"
+	for i := 0; i < 7000; i++ {
+		if _, err := tx.Exec(ins, fmt.Sprintf("old-%d", i), i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 5000; i++ {
+		if _, err := tx.Exec(ins, fmt.Sprintf("new-%d", i), 100000+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	ledgerRows := func() int64 {
+		var n int64
+		if err := database.QueryRow("SELECT count(*) FROM import_ledger").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	n, err := repo.CleanupLedger(ctx, 50000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 7000 || ledgerRows() != 5000 {
+		t.Fatalf("pruned %d, %d rows left; want 7000 pruned, 5000 left", n, ledgerRows())
+	}
+	// The retention pass must leave the ledger alone now.
+	if _, err := repo.Cleanup(ctx, time.Now().Unix()+1); err != nil {
+		t.Fatal(err)
+	}
+	if got := ledgerRows(); got != 5000 {
+		t.Fatalf("Cleanup touched import_ledger: %d rows left, want 5000", got)
+	}
+}
+
+// TestCompactFreesPagesOnConvertedFile pins that Compact really shrinks a file
+// that carries pointer-map pages (fresh databases do, via the DSN pragma).
+// Until 2026-12 the incremental_vacuum after each cleanup was a no-op and the
+// file only ever grew.
+func TestCompactFreesPagesOnConvertedFile(t *testing.T) {
+	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "compact.db")}
+	database, err := Init(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	repo := NewRepository(database)
+	defer repo.Close()
+	ctx := context.Background()
+	for i := 0; i < 4000; i++ {
+		if err := repo.InsertEvent(ctx, &Event{Timestamp: time.Now(), EventName: fmt.Sprintf("e%d-%s", i, strings.Repeat("x", 200))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := repo.Cleanup(ctx, time.Now().Unix()+1); err != nil {
+		t.Fatal(err)
+	}
+	var free, before int64
+	database.QueryRow("PRAGMA freelist_count").Scan(&free)
+	database.QueryRow("PRAGMA page_count").Scan(&before)
+	if free == 0 {
+		t.Fatal("precondition: expected a freelist after deleting 4000 events")
+	}
+	res, err := repo.Compact(ctx, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var after int64
+	database.QueryRow("PRAGMA page_count").Scan(&after)
+	if !res.Enabled || !res.Checkpointed || res.FreedPages == 0 || after >= before {
+		t.Fatalf("Compact did not shrink the file: enabled=%t checkpointed=%t freed=%d pages %d -> %d (freelist was %d)", res.Enabled, res.Checkpointed, res.FreedPages, before, after, free)
+	}
+}
+
+// TestCompactReportsUnconvertedFile pins the honest no-op path: a file created
+// without auto_vacuum (every database older than 2026-12) reports
+// Enabled=false instead of pretending to compact — the hint that routes the
+// operator to the one-time offline cc-otel vacuum.
+func TestCompactReportsUnconvertedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	legacy, err := sql.Open("sqlite3", "file:"+filepath.ToSlash(path)+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+	if err := runMigrations(legacy); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(legacy)
+	defer repo.Close()
+	res, err := repo.Compact(context.Background(), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Enabled || res.FreedPages != 0 {
+		t.Fatalf("unconverted file reported enabled=%t freed=%d; want a no-op", res.Enabled, res.FreedPages)
 	}
 }

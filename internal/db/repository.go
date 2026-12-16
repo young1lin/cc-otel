@@ -1729,21 +1729,10 @@ func (r *Repository) Cleanup(ctx context.Context, beforeUnix int64) (int64, erro
 		total += n
 	}
 
-	// import_ledger: append-only audit trail of merged/imported rows, one entry
-	// per source row. Nothing reads it — dedup keys on target-table identity
-	// (dbmerge.identityExistsExpression), not the ledger — so it only ever
-	// grows, and a few large merges dwarf every other table on disk.
-	//
-	// NOTE: imported_at is when the *import ran*, not how old the data is, and
-	// api_requests is deliberately never retention-pruned. So this drops audit
-	// history for rows that are still live. That is the intended trade: bounded
-	// disk over an indefinite provenance record.
-	ilRes, ilErr := r.db.ExecContext(ctx, `DELETE FROM import_ledger WHERE imported_at < ?`, beforeUnix)
-	if ilErr != nil {
-		return total, fmt.Errorf("cleanup import_ledger: %w", ilErr)
-	}
-	ilN, _ := ilRes.RowsAffected()
-	total += ilN
+	// import_ledger is deliberately NOT pruned here: it has its own window
+	// (ledger_retention_days, see CleanupLedger). Until 2026-12 it rode this
+	// retention_days cutoff and Cleanup itself ran only at boot, so a daemon
+	// that stayed up for weeks never pruned it (production: 1.21M rows).
 
 	// daily_model_agg is deliberately NOT retention-pruned (anymore):
 	// api_requests — its only source — is never pruned either, so pruning the
@@ -1754,7 +1743,9 @@ func (r *Repository) Cleanup(ctx context.Context, beforeUnix int64) (int64, erro
 	// costs nothing meaningful. NeedsAggRebuild self-heals databases whose agg
 	// was already pruned by an older build.
 
-	r.db.ExecContext(ctx, "PRAGMA incremental_vacuum")
+	// File compaction belongs to Compact (daily maintenance). The bare
+	// incremental_vacuum that used to run here freed nothing on any database
+	// created before auto_vacuum was set (dsn.go).
 	return total, nil
 }
 
@@ -1791,8 +1782,101 @@ func (r *Repository) CleanupRaw(ctx context.Context, beforeUnix int64) (int64, e
 	n, _ := res.RowsAffected()
 	total += n
 
-	r.db.ExecContext(ctx, "PRAGMA incremental_vacuum")
 	return total, nil
+}
+
+// ledgerPruneBatch is how many import_ledger rows one DELETE removes. Each
+// batch is its own short write transaction, so the receiver never waits on a
+// multi-second DELETE of three quarters of a million rows.
+const ledgerPruneBatch = 5000
+
+// CleanupLedger prunes import_ledger rows whose imported_at is older than
+// beforeUnix, in batches. The ledger is append-only audit — one row per
+// imported source row, duplicates included; dedup keys on target-table
+// identity and never reads it (dbmerge.identityExistsExpression) — and its
+// only reader is the Cursor tab's import-history rollup. NOTE: imported_at
+// is when the import ran, not how old the data is, and api_requests is never
+// retention-pruned, so pruning the ledger drops provenance for live rows: the
+// intended trade for bounded disk.
+func (r *Repository) CleanupLedger(ctx context.Context, beforeUnix int64) (int64, error) {
+	var total int64
+	for {
+		res, err := r.execWithBusyRetry(ctx, fmt.Sprintf(`DELETE FROM import_ledger WHERE uuid IN (
+			SELECT uuid FROM import_ledger WHERE imported_at < ? LIMIT %d)`, ledgerPruneBatch), beforeUnix)
+		if err != nil {
+			return total, fmt.Errorf("cleanup import_ledger: %w", err)
+		}
+		n, _ := res.RowsAffected()
+		total += n
+		if n < ledgerPruneBatch {
+			return total, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+	}
+}
+
+// compactStepPages is how many freelist pages one incremental_vacuum statement
+// moves (4 MB at 4096 B pages). Every step is its own write transaction, so
+// the receiver's inserts wait milliseconds — never the minutes a full VACUUM
+// would hold the writer.
+const compactStepPages = 1000
+
+// CompactResult reports what one compaction pass did.
+type CompactResult struct {
+	// Enabled is false when the file has no pointer-map pages yet — created
+	// before auto_vacuum=INCREMENTAL, so `PRAGMA auto_vacuum` reads 0. Nothing
+	// can be freed online then; the one-time offline `cc-otel vacuum` enables it.
+	Enabled      bool
+	FreedPages   int64 // pages moved off the freelist and truncated away
+	Checkpointed bool  // wal_checkpoint(TRUNCATE) completed; false = a reader still needed the WAL
+}
+
+// Compact shrinks the database file online: stepped PRAGMA incremental_vacuum
+// (at most maxSteps statements) followed by wal_checkpoint(TRUNCATE), which
+// also resets the -wal file to zero instead of leaving it at
+// journal_size_limit. Until 2026-12 deleted rows only ever reached the
+// freelist — the incremental_vacuum calls after each cleanup were no-ops
+// because auto_vacuum was never set — so the file only ever grew.
+func (r *Repository) Compact(ctx context.Context, maxSteps int) (CompactResult, error) {
+	var res CompactResult
+	var mode int
+	if err := r.db.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil {
+		return res, fmt.Errorf("compact: auto_vacuum: %w", err)
+	}
+	res.Enabled = mode != 0
+	if !res.Enabled {
+		return res, nil
+	}
+	for i := 0; i < maxSteps; i++ {
+		var before int64
+		if err := r.db.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&before); err != nil {
+			return res, fmt.Errorf("compact: freelist_count: %w", err)
+		}
+		if before == 0 {
+			break
+		}
+		if _, err := r.execWithBusyRetry(ctx, fmt.Sprintf("PRAGMA incremental_vacuum(%d)", compactStepPages)); err != nil {
+			return res, fmt.Errorf("compact: incremental_vacuum: %w", err)
+		}
+		var after int64
+		if err := r.db.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&after); err != nil {
+			return res, fmt.Errorf("compact: freelist_count: %w", err)
+		}
+		if after >= before {
+			break
+		}
+		res.FreedPages += before - after
+	}
+	// busy=1 means a reader still needed the WAL — not an error; the next
+	// pass retries.
+	var busy, logFrames, ckptFrames int
+	if err := r.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &ckptFrames); err != nil {
+		return res, fmt.Errorf("compact: wal_checkpoint: %w", err)
+	}
+	res.Checkpointed = busy == 0
+	return res, nil
 }
 
 // execWithBusyRetry runs a single-statement write with the same BUSY

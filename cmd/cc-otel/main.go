@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -60,6 +62,8 @@ func main() {
 		cmdInstall()
 	case "cleanup":
 		cmdCleanup()
+	case "vacuum":
+		cmdVacuum()
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", os.Args[1])
 		printUsage()
@@ -79,6 +83,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "  cc-otel status                 Show daemon status")
 	fmt.Fprintln(os.Stderr, "  cc-otel serve [-config path]   Run in foreground (for debugging)")
 	fmt.Fprintln(os.Stderr, "  cc-otel cleanup [-config path] Delete old raw/event data per retention_days")
+	fmt.Fprintln(os.Stderr, "  cc-otel vacuum [-config path]  One-time compaction; enables online compaction (daemon stopped)")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Default config: "+config.DefaultConfigPath())
 	fmt.Fprintln(os.Stderr, "Default DB:     "+config.DefaultDBPath())
@@ -425,16 +430,17 @@ func cmdServe() {
 		}
 	}
 
-	// Retention cleanup on startup
-	if cfg.RetentionDays > 0 {
-		cutoff := time.Now().Unix() - int64(cfg.RetentionDays)*86400
-		n, err := repo.Cleanup(ctx, cutoff)
-		if err != nil {
-			log.Printf("retention cleanup error: %v", err)
-		} else if n > 0 {
-			log.Printf("retention cleanup: deleted %d records older than %d days", n, cfg.RetentionDays)
+	// Housekeeping at boot, then daily (runMaintenance). Until 2026-12 the
+	// retention pass ran ONLY here, so a daemon that stayed up for weeks never
+	// pruned anything (production, 8 days up: 1.21M import_ledger rows).
+	runMaintenance(ctx, repo, cfg)
+	go func() {
+		ticker := time.NewTicker(maintenanceInterval)
+		defer ticker.Stop()
+		for range ticker.C {
+			runMaintenance(context.Background(), repo, cfg)
 		}
-	}
+	}()
 
 	// Raw event TTL: aggressive short-lived cleanup for raw_otlp_events ONLY —
 	// codex_raw_otlp_events is the frozen archive the migration copies and is
@@ -789,7 +795,48 @@ func cmdInstall() {
 	fmt.Println("Next: cc-otel start")
 }
 
-// --- cleanup ---
+// --- cleanup / maintenance ---
+
+// maintenanceInterval is how often runMaintenance repeats. The boot pass runs
+// at once, so the daily pass lands at the same clock time every day.
+const maintenanceInterval = 24 * time.Hour
+
+// maintenanceCompactSteps caps one pass at 50 × compactStepPages (≈200 MB at
+// 4096 B pages); a larger backlog finishes over the following days.
+const maintenanceCompactSteps = 50
+
+// runMaintenance is the periodic housekeeping: retention (event tables older
+// than retention_days), the import_ledger window (ledger_retention_days) and
+// online compaction (Repository.Compact). Each phase logs only when it did
+// something, so a quiet day is a quiet log.
+func runMaintenance(ctx context.Context, repo *db.Repository, cfg *config.Config) {
+	now := time.Now().Unix()
+	if cfg.RetentionDays > 0 {
+		n, err := repo.Cleanup(ctx, now-int64(cfg.RetentionDays)*86400)
+		if err != nil {
+			log.Printf("retention cleanup error: %v", err)
+		} else if n > 0 {
+			log.Printf("retention cleanup: deleted %d records older than %d days", n, cfg.RetentionDays)
+		}
+	}
+	if cfg.LedgerRetentionDays > 0 {
+		n, err := repo.CleanupLedger(ctx, now-int64(cfg.LedgerRetentionDays)*86400)
+		if err != nil {
+			log.Printf("import_ledger cleanup error: %v", err)
+		} else if n > 0 {
+			log.Printf("import_ledger cleanup: pruned %d rows older than %d days", n, cfg.LedgerRetentionDays)
+		}
+	}
+	res, err := repo.Compact(ctx, maintenanceCompactSteps)
+	switch {
+	case err != nil:
+		log.Printf("compaction error: %v", err)
+	case !res.Enabled:
+		log.Printf("compaction skipped: database file predates auto_vacuum (run `cc-otel vacuum` once, daemon stopped, to enable online compaction)")
+	case res.FreedPages > 0 || !res.Checkpointed:
+		log.Printf("compaction: freed %d pages (%.1f MB), checkpoint=%t", res.FreedPages, float64(res.FreedPages*4096)/1024/1024, res.Checkpointed)
+	}
+}
 
 func cmdCleanup() {
 	fs := flag.NewFlagSet("cleanup", flag.ExitOnError)
@@ -800,9 +847,8 @@ func cmdCleanup() {
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
-
-	if cfg.RetentionDays <= 0 {
-		fmt.Println("retention_days is 0 (disabled), nothing to clean up")
+	if cfg.RetentionDays <= 0 && cfg.LedgerRetentionDays <= 0 {
+		fmt.Println("retention_days and ledger_retention_days are 0 (disabled), nothing to clean up")
 		return
 	}
 
@@ -814,12 +860,164 @@ func cmdCleanup() {
 
 	repo := db.NewRepository(database)
 	defer repo.Close()
-	cutoff := time.Now().Unix() - int64(cfg.RetentionDays)*86400
-	n, err := repo.Cleanup(context.Background(), cutoff)
-	if err != nil {
-		log.Fatalf("cleanup failed: %v", err)
+	now := time.Now().Unix()
+	if cfg.RetentionDays > 0 {
+		n, err := repo.Cleanup(context.Background(), now-int64(cfg.RetentionDays)*86400)
+		if err != nil {
+			log.Fatalf("cleanup failed: %v", err)
+		}
+		fmt.Printf("Cleaned up %d records older than %d days\n", n, cfg.RetentionDays)
 	}
-	fmt.Printf("Cleaned up %d records older than %d days\n", n, cfg.RetentionDays)
+	if cfg.LedgerRetentionDays > 0 {
+		n, err := repo.CleanupLedger(context.Background(), now-int64(cfg.LedgerRetentionDays)*86400)
+		if err != nil {
+			log.Fatalf("import_ledger cleanup failed: %v", err)
+		}
+		fmt.Printf("Pruned %d import_ledger rows older than %d days\n", n, cfg.LedgerRetentionDays)
+	}
+}
+
+// --- vacuum ---
+
+// cmdVacuum performs the one-time conversion that lets the daemon compact the
+// database online. PRAGMA auto_vacuum=INCREMENTAL only takes effect on an
+// empty file or through a VACUUM, and a live VACUUM would hold the writer for
+// minutes on a 900 MB database (receiver inserts would exhaust busy_timeout),
+// so the conversion is an offline VACUUM INTO + swap with the daemon stopped.
+func cmdVacuum() {
+	fs := flag.NewFlagSet("vacuum", flag.ExitOnError)
+	cfgPath := fs.String("config", config.DefaultConfigPath(), "path to config file")
+	fs.Parse(os.Args[2:])
+
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Fatalf("failed to load config: %v", err)
+	}
+	if serving, err := daemonServing(cfg); err != nil {
+		log.Fatalf("cannot tell whether a daemon serves this config: %v", err)
+	} else if serving {
+		log.Fatalf("cc-otel is already answering on %s — run `cc-otel stop` first; the file is swapped by rename", webAddr(cfg))
+	}
+	if cfg.DBPath == ":memory:" {
+		log.Fatalf("nothing to vacuum: db_path is :memory:")
+	}
+	backup, err := vacuumDatabase(cfg.DBPath, time.Now().Format("20060102-150405"))
+	if err != nil {
+		log.Fatalf("vacuum failed: %v", err)
+	}
+	fmt.Printf("Vacuumed %s\nRollback copy: %s\nNext: cc-otel start\n", cfg.DBPath, backup)
+}
+
+// daemonServing reports whether something already answers HTTP on this
+// config's web port — i.e. whether a daemon serving THIS config is up. The PID
+// file follows the executable's data dir (bin/ for a dev build, ~/.cc-otel/ for
+// an installed one), not the -config, so it cannot tell two instances launched
+// from the same binary apart; and since connections are recycled a quiet daemon
+// can hold the file unopened, so a rename probe is no proof either. The port is
+// the one thing two instances can never share.
+func daemonServing(cfg *config.Config) (bool, error) {
+	host := cfg.BindHost
+	if ip := net.ParseIP(host); host == "" || ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://" + webAddr(cfg) + "/api/health")
+	if err != nil {
+		return false, nil // nothing answers on the configured port
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body)
+	return true, nil
+}
+
+func webAddr(cfg *config.Config) string {
+	return net.JoinHostPort(cfg.BindHost, strconv.Itoa(cfg.WebPort))
+}
+
+// vacuumDatabase rewrites path in place with auto_vacuum=INCREMENTAL: VACUUM
+// INTO <path>.vacuuming, verify the copy (quick_check ok, auto_vacuum=2,
+// api_requests row count identical), then rename the original to
+// <path>.bak-pre-vacuum-<ts> — with its -wal, which holds any un-checkpointed
+// frames — and the new file into place. A rename that fails (Windows: the
+// file is still open) aborts before anything moves, so the original is never
+// at risk. Returns the backup path.
+func vacuumDatabase(path, ts string) (string, error) {
+	out := path + ".vacuuming"
+	for _, stale := range []string{out, out + "-wal", out + "-shm"} {
+		if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
+			return "", fmt.Errorf("remove stale %s: %w", stale, err)
+		}
+	}
+	src, err := sql.Open("sqlite3", db.DSN(path))
+	if err != nil {
+		return "", fmt.Errorf("open %s: %w", path, err)
+	}
+	src.SetMaxOpenConns(1)
+	t0 := time.Now()
+	if _, err := src.Exec("PRAGMA auto_vacuum=INCREMENTAL"); err != nil {
+		src.Close()
+		return "", fmt.Errorf("set auto_vacuum: %w", err)
+	}
+	outURI := strings.ReplaceAll(filepath.ToSlash(filepath.Clean(out)), "'", "''")
+	if _, err := src.Exec("VACUUM INTO '" + outURI + "'"); err != nil {
+		src.Close()
+		return "", fmt.Errorf("vacuum into: %w", err)
+	}
+	// Row-count reconciliation; a database without api_requests skips it.
+	var srcCount int64
+	countErr := src.QueryRow("SELECT count(*) FROM api_requests").Scan(&srcCount)
+	if err := src.Close(); err != nil {
+		return "", fmt.Errorf("close source: %w", err)
+	}
+	if err := os.Remove(path + "-shm"); err != nil && !os.IsNotExist(err) {
+		return "", fmt.Errorf("remove stale shm: %w", err)
+	}
+	chk, err := sql.Open("sqlite3", "file:"+filepath.ToSlash(filepath.Clean(out))+"?mode=ro")
+	if err != nil {
+		return "", fmt.Errorf("open vacuumed copy: %w", err)
+	}
+	defer chk.Close()
+	chk.SetMaxOpenConns(1)
+	var quick string
+	if err := chk.QueryRow("PRAGMA quick_check").Scan(&quick); err != nil || quick != "ok" {
+		return "", fmt.Errorf("vacuumed copy failed quick_check: %q (err %v)", quick, err)
+	}
+	var mode int
+	if err := chk.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil || mode != 2 {
+		return "", fmt.Errorf("vacuumed copy auto_vacuum=%d (err %v), want 2", mode, err)
+	}
+	if countErr == nil {
+		var outCount int64
+		if err := chk.QueryRow("SELECT count(*) FROM api_requests").Scan(&outCount); err != nil || outCount != srcCount {
+			return "", fmt.Errorf("api_requests count %d in vacuumed copy, source has %d (err %v)", outCount, srcCount, err)
+		}
+	}
+	if err := chk.Close(); err != nil {
+		return "", fmt.Errorf("close copy: %w", err)
+	}
+	before, _ := os.Stat(path)
+	after, _ := os.Stat(out)
+	bak := path + ".bak-pre-vacuum-" + ts
+	if err := os.Rename(path, bak); err != nil {
+		return "", fmt.Errorf("move original aside: %w", err)
+	}
+	if _, err := os.Stat(path + "-wal"); err == nil {
+		if err := os.Rename(path+"-wal", bak+"-wal"); err != nil {
+			return "", fmt.Errorf("move original wal aside: %w", err)
+		}
+	}
+	if err := os.Rename(out, path); err != nil {
+		return "", fmt.Errorf("move vacuumed file into place (original kept at %s): %w", bak, err)
+	}
+	fmt.Printf("Vacuumed in %s: %s -> %s\n", time.Since(t0).Round(time.Millisecond), sizeMB(before), sizeMB(after))
+	return bak, nil
+}
+
+func sizeMB(info os.FileInfo) string {
+	if info == nil {
+		return "?"
+	}
+	return fmt.Sprintf("%.1f MB", float64(info.Size())/1024/1024)
 }
 
 // --- middleware ---

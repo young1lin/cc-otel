@@ -1,9 +1,11 @@
 package db
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/young1lin/cc-otel/internal/config"
 )
@@ -94,5 +96,82 @@ func TestInit_CreatesCodexTables(t *testing.T) {
 		if err != nil {
 			t.Errorf("table %s missing: %v", name, err)
 		}
+	}
+}
+
+// TestFilePoolRecyclesConnections pins the 2026-12-15 fix: a file database's
+// pooled connections are recycled (SetConnMaxLifetime), so a connection whose
+// in-process SQLite state has drifted cannot outlive the daemon. SQLite TEMP
+// tables live per connection, so a probe table vanishing proves the connection
+// was replaced. A freshly created file must also carry auto_vacuum=INCREMENTAL
+// (the DSN pragma), which is what lets Compact shrink it later.
+func TestFilePoolRecyclesConnections(t *testing.T) {
+	oldLifetime, oldIdle := connMaxLifetime, connMaxIdleTime
+	connMaxLifetime, connMaxIdleTime = 40*time.Millisecond, time.Hour
+	t.Cleanup(func() { connMaxLifetime, connMaxIdleTime = oldLifetime, oldIdle })
+
+	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "pool.db")}
+	database, err := Init(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+
+	var mode int
+	if err := database.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil || mode != 2 {
+		t.Fatalf("fresh file auto_vacuum = %d (err %v), want 2 (INCREMENTAL via DSN)", mode, err)
+	}
+
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, "CREATE TEMP TABLE recycle_probe(v)"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * connMaxLifetime) // expire while checked out: putConn closes it on return
+	conn.Close()
+
+	conn, err = database.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_, err = conn.ExecContext(ctx, "SELECT * FROM temp.recycle_probe")
+	if err == nil || !strings.Contains(err.Error(), "no such table") {
+		t.Fatalf("TEMP table survived an expired connection: connection was not recycled (err %v)", err)
+	}
+}
+
+// TestMemoryPoolNeverRecycles pins the other half: :memory: databases must not
+// get a connection lifetime — there the connection IS the database, and
+// recycling would drop every table (same class as the 2026-11-08 incident
+// that pinned :memory: to one connection).
+func TestMemoryPoolNeverRecycles(t *testing.T) {
+	oldLifetime, oldIdle := connMaxLifetime, connMaxIdleTime
+	connMaxLifetime, connMaxIdleTime = 40*time.Millisecond, time.Hour
+	t.Cleanup(func() { connMaxLifetime, connMaxIdleTime = oldLifetime, oldIdle })
+
+	database, err := Init(&config.Config{DBPath: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, "CREATE TEMP TABLE probe(v)"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * connMaxLifetime)
+	conn.Close()
+
+	var n int
+	if err := database.QueryRow("SELECT count(*) FROM temp.probe").Scan(&n); err != nil {
+		t.Fatalf(":memory: connection was recycled (TEMP table gone): %v", err)
 	}
 }

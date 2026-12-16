@@ -47,6 +47,15 @@ func DSN(path string) string {
 		// large migration it stayed frozen at 340MB forever. The limit lets a
 		// RESET-ing checkpoint truncate the file back down.
 		"journal_size_limit(67108864)",
+		// auto_vacuum=INCREMENTAL lets Repository.Compact shrink the file
+		// online (PRAGMA incremental_vacuum is a no-op without it — it ran
+		// after every cleanup for months and never freed a page). The mode is
+		// a property of the file: on a fresh database the pragma takes effect
+		// at once; on an existing one SQLite keeps it pending until a VACUUM,
+		// which `cc-otel vacuum` performs once, offline (probe-verified
+		// 2026-12-16 with this driver: the pending value reads back as 0 and
+		// incremental_vacuum stays harmless until then).
+		"auto_vacuum(INCREMENTAL)",
 	}
 	if nosyncEnabled() {
 		pragmas = append(pragmas, "synchronous(0)")

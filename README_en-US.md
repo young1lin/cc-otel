@@ -148,7 +148,8 @@ cc-otel status     # show version, PID, ports, today's stats
 cc-otel stop       # stop daemon
 cc-otel serve      # foreground (debugging)
 cc-otel -v         # print version
-cc-otel cleanup    # delete old data per retention_days
+cc-otel cleanup    # delete old data per retention_days / ledger_retention_days
+cc-otel vacuum     # one-time compaction; enables online compaction (stop the daemon first)
 ```
 
 Open the dashboard: **http://localhost:8899/**
@@ -459,10 +460,12 @@ cc-otel runs two independent cleanups:
 bind_host: 127.0.0.1  # Listen address. Default 127.0.0.1 (localhost only); set 0.0.0.0 to listen on all interfaces (LAN). ⚠️ No built-in auth — front it with a proxy/firewall before exposing; the Host allowlist guard disables itself on 0.0.0.0
 retention_days: 90    # retention cap in days; 0 = keep forever. Prunes events / *_events (raw archives exempt); api_requests detail and daily_model_agg aggregates are never pruned (All-time views stay complete)
 raw_ttl_days: 5       # cap on raw_otlp_events in days; 0 = keep forever. codex_raw_otlp_events is a frozen archive excluded from this sweep
+ledger_retention_days: 30  # cap on the import_ledger audit table in days; 0 = keep forever. Dedup never reads it; only the Cursor tab's import history depends on it
 ```
 
 - `retention_days` (default 90) is consumed by `cc-otel cleanup` and the periodic prune.
 - `raw_ttl_days` (default 5) is consumed by a separate hourly sweeper, because the raw tables dominate disk usage.
+- `retention_days` and `ledger_retention_days` are enforced by the **maintenance loop at boot and every 24 h** (previously boot-only, so a long-running daemon never pruned), followed by online compaction: stepped `incremental_vacuum` + WAL TRUNCATE. Existing databases must run `cc-otel vacuum` once while stopped before they actually shrink; fresh databases carry the mode from the start.
 
 ### Listen address (bind_host)
 

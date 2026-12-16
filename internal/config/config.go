@@ -13,15 +13,20 @@ import (
 
 // Config holds all runtime configuration for cc-otel, loaded from YAML with env overrides.
 type Config struct {
-	BindHost      string                `yaml:"bind_host"`
-	OTELPort      int                   `yaml:"otel_port"`
-	WebPort       int                   `yaml:"web_port"`
-	OTLPHTTPPort  int                   `yaml:"otlp_http_port"`
-	DBPath        string                `yaml:"db_path"`
-	RetentionDays int                   `yaml:"retention_days"`
-	RawTTLDays    int                   `yaml:"raw_ttl_days"`
-	ModelMapping  map[string]string     `yaml:"model_mapping"`
-	Pricing       map[string]PriceEntry `yaml:"pricing"`
+	BindHost      string `yaml:"bind_host"`
+	OTELPort      int    `yaml:"otel_port"`
+	WebPort       int    `yaml:"web_port"`
+	OTLPHTTPPort  int    `yaml:"otlp_http_port"`
+	DBPath        string `yaml:"db_path"`
+	RetentionDays int    `yaml:"retention_days"`
+	RawTTLDays    int    `yaml:"raw_ttl_days"`
+	// LedgerRetentionDays bounds import_ledger — the append-only audit trail
+	// every import writes one row per source row into, duplicates included.
+	// Dedup never reads it (identity lives in the target tables), so this
+	// only bounds disk and the Cursor tab's import history. 0 keeps all.
+	LedgerRetentionDays int                   `yaml:"ledger_retention_days"`
+	ModelMapping        map[string]string     `yaml:"model_mapping"`
+	Pricing             map[string]PriceEntry `yaml:"pricing"`
 
 	// OpenRouterBaseURL overrides the API root used by the pricing suggest
 	// lookup (mirror / self-hosted gateway). Empty keeps the documented default.
@@ -256,14 +261,15 @@ const DefaultBindHost = "127.0.0.1"
 // Returns defaults if the file does not exist.
 func Load(path string) (*Config, error) {
 	cfg := &Config{
-		BindHost:          DefaultBindHost,
-		OTELPort:          4317,
-		WebPort:           8899,
-		OTLPHTTPPort:      DefaultOTLPHTTPPort(),
-		DBPath:            DefaultDBPath(),
-		RetentionDays:     90,
-		RawTTLDays:        5,
-		OpenRouterBaseURL: DefaultOpenRouterBaseURL,
+		BindHost:            DefaultBindHost,
+		OTELPort:            4317,
+		WebPort:             8899,
+		OTLPHTTPPort:        DefaultOTLPHTTPPort(),
+		DBPath:              DefaultDBPath(),
+		RetentionDays:       90,
+		RawTTLDays:          5,
+		LedgerRetentionDays: 30,
+		OpenRouterBaseURL:   DefaultOpenRouterBaseURL,
 	}
 
 	if path == "" {
@@ -328,6 +334,9 @@ func (c *Config) validate() error {
 	// documented all-time semantics for tests.
 	if c.RetentionDays < 0 {
 		return fmt.Errorf("config: retention_days %d is negative (0 = keep everything)", c.RetentionDays)
+	}
+	if c.LedgerRetentionDays < 0 {
+		return fmt.Errorf("config: ledger_retention_days %d is negative (0 = keep everything)", c.LedgerRetentionDays)
 	}
 	return nil
 }

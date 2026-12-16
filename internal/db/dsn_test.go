@@ -25,7 +25,8 @@ func TestDSNWithoutNosyncEnvCarriesPoolPragmas(t *testing.T) {
 	want := "file:some/dir/test.db" +
 		"?_pragma=busy_timeout(5000)&_pragma=cache_size(-65536)" +
 		"&_pragma=mmap_size(268435456)&_pragma=temp_store(FILE)" +
-		"&_pragma=journal_size_limit(67108864)"
+		"&_pragma=journal_size_limit(67108864)" +
+		"&_pragma=auto_vacuum(INCREMENTAL)"
 	if got != want {
 		t.Fatalf("DSN() = %q, want %q", got, want)
 	}
@@ -43,7 +44,8 @@ func TestDSNWithNosyncEnvAppendsSynchronousOff(t *testing.T) {
 	want := "file:some/dir/test.db" +
 		"?_pragma=busy_timeout(5000)&_pragma=cache_size(-65536)" +
 		"&_pragma=mmap_size(268435456)&_pragma=temp_store(FILE)" +
-		"&_pragma=journal_size_limit(67108864)&_pragma=synchronous(0)"
+		"&_pragma=journal_size_limit(67108864)&_pragma=auto_vacuum(INCREMENTAL)" +
+		"&_pragma=synchronous(0)"
 	if got != want {
 		t.Fatalf("DSN() = %q, want %q", got, want)
 	}

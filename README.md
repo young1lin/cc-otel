@@ -147,7 +147,8 @@ cc-otel status     # 查看状态（版本、PID、端口、今日统计）
 cc-otel stop       # 停止
 cc-otel serve      # 前台运行（调试用）
 cc-otel -v         # 输出版本号
-cc-otel cleanup    # 按 retention_days 清理旧数据
+cc-otel cleanup    # 按 retention_days / ledger_retention_days 清理旧数据
+cc-otel vacuum     # 一次性压缩数据库并开启在线压缩（需先 stop）
 ```
 
 打开仪表盘: **http://localhost:8899/**
@@ -457,10 +458,12 @@ cc-otel 有两套自动清理：
 bind_host: 127.0.0.1  # 监听地址。默认 127.0.0.1（仅本机）；设 0.0.0.0 监听所有网卡（LAN 部署）。⚠️ 无内建鉴权，暴露到网络前必须自行加反代/防火墙；0.0.0.0 时 Host 白名单守卫自动停用
 retention_days: 90    # 留存上限，单位天；0 = 永不清理。清理 events / *_events（raw 归档除外）；api_requests 明细与 daily_model_agg 聚合永不清理（All-time 视图完整）
 raw_ttl_days: 5       # raw_otlp_events 的留存上限，单位天；0 = 永不清理。codex_raw_otlp_events 为冻结归档，不参与此清理
+ledger_retention_days: 30  # import_ledger 审计表的留存上限，单位天；0 = 永不清理。去重不读此表，只有 Cursor 页签的导入历史依赖它
 ```
 
 - `retention_days`（默认 90）由 `cc-otel cleanup` 手动跑或后台周期任务使用。
 - `raw_ttl_days`（默认 5）由后台 hourly sweeper 单独管 raw 表，因为这两张表的体积权重最大。
+- `retention_days` 与 `ledger_retention_days` 由**启动时 + 每 24 h 的维护循环**执行（此前只在启动时跑一次，长跑的 daemon 永不清理），之后接在线压缩：分步 `incremental_vacuum` + WAL TRUNCATE。存量数据库要先在停止状态下跑一次 `cc-otel vacuum` 才能真正收缩；新建数据库自带该模式。
 
 ### 监听地址（bind_host）
 

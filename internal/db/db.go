@@ -3,10 +3,28 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/young1lin/cc-otel/internal/config"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
+)
+
+// Pooled-connection hygiene for file databases. Until 2026-12 nothing ever
+// recycled a pooled SQLite connection, so one whose private wal-index copy or
+// page cache had drifted from the disk lived as long as the daemon: on
+// 2026-12-15 an instance up for 8 days rejected a database import and the
+// Codex migration four times with SQLITE_CORRUPT ("database disk image is
+// malformed") while the same file, driver and target merged cleanly from a
+// fresh process; after a plain restart both succeeded (81 s / 19 s,
+// live-verified 2026-12-16). Recycling bounds the lifetime of such a
+// connection. database/sql closes an expired connection only once it is back
+// in the pool — an in-flight batch, import or query is never interrupted.
+// Package vars so tests can shorten them. NEVER applied to :memory:, where
+// the connection IS the database (see the pin in Init).
+var (
+	connMaxLifetime = 30 * time.Minute
+	connMaxIdleTime = 5 * time.Minute
 )
 
 // Init opens the SQLite database at cfg.DBPath, runs schema migrations, and enables WAL mode.
@@ -48,6 +66,8 @@ func Init(cfg *config.Config) (*sql.DB, error) {
 		db.SetMaxOpenConns(1)
 	} else {
 		db.SetMaxOpenConns(4) // Allow concurrent readers; SQLite internal locking serializes writes
+		db.SetConnMaxLifetime(connMaxLifetime)
+		db.SetConnMaxIdleTime(connMaxIdleTime)
 	}
 	return db, nil
 }

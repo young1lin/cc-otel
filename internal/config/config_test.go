@@ -297,3 +297,32 @@ func TestLoadRejectsPortZero(t *testing.T) {
 		t.Fatal("otel_port 0 must be rejected (binds a random ephemeral port while status reports the configured one)")
 	}
 }
+
+// TestLedgerRetentionDaysDefault pins the new import_ledger window: 30 days by
+// default, 0 meaning keep everything, and a negative value rejected exactly
+// like retention_days.
+func TestLedgerRetentionDaysDefault(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if cfg.LedgerRetentionDays != 30 {
+		t.Errorf("expected LedgerRetentionDays=30, got %d", cfg.LedgerRetentionDays)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "ledger.yaml")
+	if err := os.WriteFile(p, []byte("ledger_retention_days: 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(p)
+	if err != nil || cfg.LedgerRetentionDays != 0 {
+		t.Fatalf("ledger_retention_days: 0 must load as keep-everything, got %d (err %v)", cfg.LedgerRetentionDays, err)
+	}
+	p = filepath.Join(dir, "neg.yaml")
+	if err := os.WriteFile(p, []byte("ledger_retention_days: -1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p); err == nil {
+		t.Fatal("negative ledger_retention_days must be rejected")
+	}
+}

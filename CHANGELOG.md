@@ -4,6 +4,25 @@
 
 本项目采用轻量更新日志格式（参考 Keep a Changelog），适合快速迭代的小工具。
 
+## [v0.2.0] - 2026-12-16
+
+### 修复
+
+- **长时间运行的 daemon 上数据库导入 / Codex 迁移报 "Retry merge"（`import_failed: sqlite3: database disk image is malformed`，live 事故 2026-12-15）**：连接池从不回收 SQLite 连接，一条私有 wal-index 副本 / 页缓存与磁盘失配的连接会和 daemon 活得一样久。跑了 8 天的生产实例对同一个源文件（自身 `integrity_check` ok、换新进程三次合并全部成功）连续四次在合并阶段抛 SQLITE_CORRUPT；单纯重启后同一二进制 81 s 完成。现在 `db.Init` 对文件库设置 `SetConnMaxLifetime(30m)` + `SetConnMaxIdleTime(5m)`（`database/sql` 只在连接归还池时关闭过期连接，进行中的批次 / 查询不受影响）；`:memory:` 库绝不回收（连接即数据库）。Spec：`docs/internal/design/db-maintenance-connection-hygiene.md`。
+
+### 新增
+
+- **每日维护循环（retention → import_ledger 清理 → 在线压缩）**：此前 retention 清理**只在启动时跑**，长跑 daemon 永不清理（生产 8 天未清，`import_ledger` 堆到 121 万行）；每次清理后的 `PRAGMA incremental_vacuum` 又因从未设置 `auto_vacuum` 一直是空操作，文件只涨不缩。现在 `runMaintenance` 启动跑一次、之后每 24 h 一次：`retention_days` 清理 → `CleanupLedger`（按 `ledger_retention_days`，5000 行一批的短事务）→ `Compact`（分步 `incremental_vacuum(1000)` × ≤50，每步独立写事务，再 `wal_checkpoint(TRUNCATE)`）。
+- **配置 `ledger_retention_days`（默认 30；0 = 永不清理）**：`import_ledger` 是每次导入每条源行记一行的审计表（重复行也记），去重从不读它——唯一读者是 Cursor 页签的导入历史。生产 121 万行中 75.6 万行早于 30 天。
+- **`cc-otel vacuum`（daemon 停止时运行）**：一次性把数据库文件转为 `auto_vacuum=INCREMENTAL`——`VACUUM INTO` 写出新文件，校验 `quick_check` / `api_requests` 行数 / 模式后 rename 换入，原文件留作 `.bak-pre-vacuum-<ts>`。`PRAGMA auto_vacuum` 对非空文件只在 VACUUM 后生效，而在线全量 VACUUM 会锁写分钟级（receiver 撞 busy_timeout 丢遥测），所以这一步必须离线做一次。
+
+**升级说明**：
+- 现有数据库**不会**自动收缩：升级后按 `cc-otel stop` → `cc-otel cleanup` → `cc-otel vacuum` → `cc-otel start` 的顺序做一次，之后每日维护才真正释放页（日志出现 `compaction: freed …`）；跳过 vacuum 则一切照旧，仅多一行 `compaction skipped` 提示。新建数据库自带该模式。
+- 清理放在启动之前：首次要删的 ledger 行数最多（生产 75.6 万行，约 40 s）。若跳过 `cleanup` 直接 `start`，同样的清理会在启动时的维护里执行，接收端口在那之后才监听（900 MB 库彩排实测：带清理启动 42.6 s，先清理再启动 0.7 s；峰值内存 90 MB）。
+- 彩排记录（快照上全流程 + 数字对账）：`docs/internal/impl/db-maintenance-connection-hygiene.md`。
+- `ledger_retention_days` 默认 30 会删除 30 天前的 `import_ledger` 行（Cursor 页签"导入历史"里更早的条目随之消失）；想全部保留设为 `0`。不影响任何去重或明细数据。
+- `cc-otel cleanup` 子命令现在同时按 `ledger_retention_days` 清理 ledger。
+
 ---
 
 ## [v0.1.9] - 2026-11-11

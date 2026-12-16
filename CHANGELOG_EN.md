@@ -4,6 +4,25 @@
 
 This project follows a lightweight changelog format (Keep a Changelog inspired), optimized for a small, fast-moving tool.
 
+## [v0.2.0] - 2026-12-16
+
+### Fixed
+
+- **Database import / Codex migration failing with "Retry merge" on a long-running daemon (`import_failed: sqlite3: database disk image is malformed`, live incident 2026-12-15)**: the pool never recycled a SQLite connection, so one whose private wal-index copy or page cache had drifted from disk lived as long as the daemon. A production instance up for 8 days rejected the same source file four times in the merge phase with SQLITE_CORRUPT (the file itself passed `integrity_check`, and three merges from a fresh process all succeeded); after a plain restart the very same binary finished in 81 s. `db.Init` now sets `SetConnMaxLifetime(30m)` + `SetConnMaxIdleTime(5m)` on file databases (`database/sql` closes an expired connection only once it is back in the pool; in-flight batches and queries are never interrupted); `:memory:` databases are never recycled (there the connection IS the database). Spec: `docs/internal/design/db-maintenance-connection-hygiene.md`.
+
+### Added
+
+- **Daily maintenance loop (retention → import_ledger prune → online compaction)**: until now the retention pass ran **only at boot**, so a daemon that stayed up for weeks never pruned anything (production: 8 days, 1.21M `import_ledger` rows), and the `PRAGMA incremental_vacuum` after every cleanup had always been a no-op because `auto_vacuum` was never set — the file only grew. `runMaintenance` now runs at boot and every 24 h: `retention_days` cleanup → `CleanupLedger` (window `ledger_retention_days`, 5000-row batches, each its own short transaction) → `Compact` (stepped `incremental_vacuum(1000)` × ≤50, every step its own write transaction, then `wal_checkpoint(TRUNCATE)`).
+- **Config `ledger_retention_days` (default 30; 0 = keep everything)**: `import_ledger` is the audit trail every import appends one row per source row to, duplicates included; dedup never reads it — its only reader is the Cursor tab's import history. 756k of production's 1.21M rows were older than 30 days.
+- **`cc-otel vacuum` (run with the daemon stopped)**: the one-time conversion of the database file to `auto_vacuum=INCREMENTAL` — `VACUUM INTO` writes a new file, verified (`quick_check`, `api_requests` row count, mode) and renamed into place, the original kept as `.bak-pre-vacuum-<ts>`. `PRAGMA auto_vacuum` only takes effect on a non-empty file after a VACUUM, and a live full VACUUM holds the writer for minutes (receiver inserts exhaust busy_timeout and telemetry is lost), so the conversion has to happen offline once.
+
+**Upgrade notes**:
+- Existing databases do **not** shrink on their own: once after upgrading, run `cc-otel stop` → `cc-otel cleanup` → `cc-otel vacuum` → `cc-otel start`; after that the daily maintenance actually frees pages (log line `compaction: freed …`). Skipping the vacuum changes nothing except one `compaction skipped` hint. Fresh databases carry the mode from the start.
+- Prune before you start: the first pass has the most ledger rows to delete (production: 756k, about 40 s). Skip `cleanup` and `start` runs the same pass in boot-time maintenance, and the receiver ports only listen afterwards (rehearsal on the 900 MB snapshot: 42.6 s to ready with the prune at boot, 0.7 s when pruned first; peak memory 90 MB).
+- Rehearsal record (full run on a snapshot + number reconciliation): `docs/internal/impl/db-maintenance-connection-hygiene.md`.
+- `ledger_retention_days` defaulting to 30 deletes `import_ledger` rows older than 30 days (older entries vanish from the Cursor tab's import history); set `0` to keep everything. Dedup and detail data are unaffected.
+- `cc-otel cleanup` now also prunes the ledger per `ledger_retention_days`.
+
 ---
 
 ## [v0.1.9] - 2026-11-11
