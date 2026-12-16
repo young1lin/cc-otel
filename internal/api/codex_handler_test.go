@@ -94,11 +94,11 @@ func TestCodexIntradayValidation(t *testing.T) {
 		query string
 		want  int
 	}{
-		{query: "from=2026-05-01&to=2026-05-07", want: 200},      // exactly 7 days
-		{query: "from=2026-05-01&to=2026-05-08", want: 400},      // 8 days
-		{query: "from=2026-05-08&to=2026-05-01", want: 400},      // reversed
-		{query: "from=2026-05-01&to=garbage", want: 400},         // invalid to
-		{query: "range=today", want: 200},                        // default window
+		{query: "from=2026-05-01&to=2026-05-07", want: 200}, // exactly 7 days
+		{query: "from=2026-05-01&to=2026-05-08", want: 400}, // 8 days
+		{query: "from=2026-05-08&to=2026-05-01", want: 400}, // reversed
+		{query: "from=2026-05-01&to=garbage", want: 400},    // invalid to
+		{query: "range=today", want: 200},                   // default window
 	}
 	for _, tc := range cases {
 		req := httptest.NewRequest("GET", "/api/codex/intraday?"+tc.query, nil)
@@ -162,9 +162,9 @@ func TestCodexMigrateLifecycle(t *testing.T) {
 				t.Fatalf("terminal phase = %q (err=%v), want done", phase, st["error"])
 			}
 			result, _ := st["last_result"].(map[string]any)
-		if result == nil || result["inserted_rows"] == nil {
-			t.Fatalf("done without last_result: %v", st)
-		}
+			if result == nil || result["inserted_rows"] == nil {
+				t.Fatalf("done without last_result: %v", st)
+			}
 			break
 		}
 		if time.Now().After(deadline) {

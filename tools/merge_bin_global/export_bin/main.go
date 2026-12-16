@@ -27,8 +27,8 @@ type exportRecord struct {
 }
 
 type tableCfg struct {
-	Name      string
-	Columns   []string
+	Name    string
+	Columns []string
 	// optional marks unified AllClient columns the source may predate;
 	// when absent from the source schema they are silently skipped
 	// instead of failing the export (selectColumns).

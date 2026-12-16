@@ -50,8 +50,8 @@ import (
 	"path/filepath"
 	"time"
 
-	_ "github.com/ncruces/go-sqlite3/driver"
 	"github.com/klauspost/compress/zstd"
+	_ "github.com/ncruces/go-sqlite3/driver"
 
 	appdb "github.com/young1lin/cc-otel/internal/db"
 )
