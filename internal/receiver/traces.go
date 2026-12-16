@@ -138,16 +138,20 @@ func (s *tracesServiceServer) Export(ctx context.Context, req *coltracepb.Export
 
 				ttft := parseAttrInt(attrs, "ttft_ms")
 				if ttft <= 0 {
+					// CodeBuddy names it first_token_ms on its model_stream span.
+					ttft = parseAttrInt(attrs, "first_token_ms")
+				}
+				if ttft <= 0 {
 					continue
 				}
 				ttftCount++
 
 				// Best-effort join keys: prefer exact request_id, then prompt+session+model,
 				// anchored by span end time.
-				sessionID := pickAttr(attrs, resAttrs, "session.id", "session_id", "sessionId", "cc.session_id")
+				sessionID := pickAttr(attrs, resAttrs, "session.id", "session_id", "sessionId", "cc.session_id", "workbuddy.session_id", "codebuddy.session_id")
 				promptID := pickAttr(attrs, resAttrs, "prompt.id", "prompt_id", "promptId", "cc.prompt_id")
 				requestID := pickAttr(attrs, resAttrs, "request_id", "request.id", "requestId", "cc.request_id")
-				model := pickAttr(attrs, resAttrs, "model", "model.name", "model_id", "modelId", "cc.model", "gen_ai.request.model", "gen_ai.response.model")
+				model := pickAttr(attrs, resAttrs, "model", "model.name", "model_id", "modelId", "model.id", "cc.model", "gen_ai.request.model", "gen_ai.response.model")
 				if model == "" {
 					// Some spans may only have the anthropic model on a different key.
 					model = firstNonEmptyMany(attrs["anthropic.model"], resAttrs["anthropic.model"], attrs["llm.model"], resAttrs["llm.model"])
@@ -236,7 +240,7 @@ func (s *tracesServiceServer) Export(ctx context.Context, req *coltracepb.Export
 			}
 			log.Printf("OTEL traces: %d converted AI-SDK record(s) failed storage", resp.PartialSuccess.RejectedLogRecords)
 		} else {
-			log.Printf("OTEL traces: converted %d AI-SDK usage span(s) into api_request events", converted)
+			log.Printf("OTEL traces: converted %d span(s) into api_request events", converted)
 		}
 	}
 
