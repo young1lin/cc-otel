@@ -146,7 +146,12 @@ func otlpEndpoint(newReq func() proto.Message, export func(context.Context, prot
 			return
 		}
 
-		resp, err := export(r.Context(), msg)
+		// The body has been read: storage must not depend on the client still
+		// holding the socket open. One-shot CLI runs (codebuddy -p, agent
+		// wrappers) exit immediately after the last turn and tear the
+		// connection down mid-insert, which would otherwise cancel the
+		// transaction and drop a batch that was already fully received.
+		resp, err := export(context.WithoutCancel(r.Context()), msg)
 		if err != nil {
 			log.Printf("OTLP/HTTP %s: export: %v", r.URL.Path, err)
 			http.Error(w, "export failed", http.StatusInternalServerError)
