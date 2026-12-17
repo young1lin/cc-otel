@@ -6,19 +6,19 @@ import { syncGranularityButtons } from '../js/granularity.js';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 
-test('toolbar granularity control exposes segmented-control semantics', () => {
-    assert.match(html, /id="granularity-switch"[^>]*role="group"[^>]*aria-label="Chart granularity"/);
-    assert.match(html, /type="button" class="gran-btn active" data-gran="day" aria-pressed="true"/);
-    assert.match(html, /type="button" class="gran-btn" data-gran="month" aria-pressed="false"/);
+test('chart grain control exposes Day / Week / Month as a segmented group', () => {
+    assert.match(html, /id="grain-switch"[^>]*role="group"[^>]*aria-label="Chart grain"/);
+    assert.match(html, /type="button" class="sb gran-btn" data-gran="day" aria-pressed="true">Day</);
+    assert.match(html, /type="button" class="sb gran-btn" data-gran="week" aria-pressed="false">Week</);
+    assert.match(html, /type="button" class="sb gran-btn" data-gran="month" aria-pressed="false">Month</);
 });
 
-test('toolbar granularity control uses scoped graphite styling', () => {
-    assert.match(css, /#granularity-switch\s*\{[^}]*background:\s*var\(--surface2\)/s);
-    assert.match(css, /#granularity-switch::before\s*\{[^}]*background:\s*var\(--border-hover\)/s);
-    const activeRule = css.match(/#granularity-switch \.gran-btn\.active\s*\{([^}]*)\}/s);
-    assert.ok(activeRule, 'missing active granularity rule');
-    assert.match(activeRule[1], /background:\s*var\(--surface3\)/);
-    assert.doesNotMatch(activeRule[1], /--accent|#0a84ff|#007aff|white/i);
+test('chart grain buttons use the shared graphite segment, never an accent fill', () => {
+    const activeRule = css.match(/\.sb\[aria-pressed="true"\][^{]*\{([^}]*)\}/s);
+    assert.ok(activeRule, 'missing pressed segment rule');
+    assert.match(activeRule[1], /background:\s*var\(--seg-on\)/);
+    assert.match(activeRule[1], /color:\s*var\(--seg-on-text\)/);
+    assert.doesNotMatch(activeRule[1], /--accent|#0a84ff|#007aff|#4d8dff|#2f6fec/i);
 });
 
 function fakeButton(gran) {
@@ -40,18 +40,22 @@ function fakeButton(gran) {
 
 test('syncGranularityButtons keeps active class and aria-pressed aligned', () => {
     const day = fakeButton('day');
+    const week = fakeButton('week');
     const month = fakeButton('month');
-    const buttons = [day, month];
+    const buttons = [day, week, month];
 
     syncGranularityButtons(buttons, 'month');
     assert.equal(day.classList.contains('active'), false);
-    assert.equal(day.getAttribute('aria-pressed'), 'false');
-    assert.equal(month.classList.contains('active'), true);
     assert.equal(month.getAttribute('aria-pressed'), 'true');
 
-    syncGranularityButtons(buttons, 'day');
-    assert.equal(day.classList.contains('active'), true);
-    assert.equal(day.getAttribute('aria-pressed'), 'true');
-    assert.equal(month.classList.contains('active'), false);
+    syncGranularityButtons(buttons, 'week');
+    assert.equal(week.classList.contains('active'), true);
+    assert.equal(week.getAttribute('aria-pressed'), 'true');
+    assert.equal(day.getAttribute('aria-pressed'), 'false');
     assert.equal(month.getAttribute('aria-pressed'), 'false');
+
+    // An unknown value falls back to Day instead of leaving nothing selected.
+    syncGranularityButtons(buttons, 'hour');
+    assert.equal(day.classList.contains('active'), true);
+    assert.equal(week.getAttribute('aria-pressed'), 'false');
 });

@@ -56,6 +56,7 @@ export function initPanelPricing({ openPopover, closePopover }) {
 
     btn.addEventListener('click', open);
     closeBtn?.addEventListener('click', () => closePopover(backdrop));
+    document.getElementById('pricing-done')?.addEventListener('click', () => closePopover(backdrop));
 
     search?.addEventListener('input', () => {
         clearTimeout(searchTimer);
@@ -141,6 +142,16 @@ export function initPanelPricing({ openPopover, closePopover }) {
         return row;
     }
 
+    // The Updated column is a two-line stamp: the date, then the muted time. The
+    // full timestamp stays in the title for hover and assistive technology.
+    function stampCell(updatedAt) {
+        if (!updatedAt) return '<span class="pf-upd">—</span>';
+        const full = fmtTime(updatedAt);
+        const sp = full.indexOf(' ');
+        if (sp < 0) return `<span class="pf-upd">${full}</span>`;
+        return `<span class="pf-upd" title="${full}"><span>${full.slice(0, sp)}</span><span class="pf-upd-t">${full.slice(sp + 1)}</span></span>`;
+    }
+
     function priceCells(e, editable) {
         const isClaude = String(e.model || '').toLowerCase().startsWith('claude-');
         const labels = { model: 'Model', input: 'Input', output: 'Output', cache_read: 'Cache read', cache_create: 'Cache create' };
@@ -182,7 +193,7 @@ export function initPanelPricing({ openPopover, closePopover }) {
                 el('td', `<span class="pf-model">${escapeHtml(e.model)}</span>${e.overridden_by_yaml ? '<span class="pf-override" title="Overridden by YAML">YAML override</span>' : ''}${variantsBtn(e)}`),
                 numCell(e.input), numCell(e.output), numCell(e.cache_read), numCell(e.cache_create),
                 el('td', srcBadge()),
-                el('td', e.updated_at ? `<span class="pf-upd">${fmtTime(e.updated_at)}</span>` : '<span class="pf-upd">—</span>'),
+                el('td', stampCell(e.updated_at)),
                 el('td', `<div class="pf-act"><button type="button" title="Edit" data-act="edit">${IC.pencil}</button><button type="button" title="Fill from OpenRouter" data-act="suggest">${IC.sparkles}</button><button type="button" title="Open in OpenRouter" data-act="or">${IC.external}</button><button type="button" class="del" title="Delete" data-act="del">${IC.trash}</button></div>`),
             ];
         }
@@ -435,7 +446,8 @@ export function initPanelPricing({ openPopover, closePopover }) {
         recomputeBtn.disabled = !!s.running;
         recomputeLbl.textContent = s.running
             ? `Recomputing ${s.scanned}/${s.total || '…'}…`
-            : (s.last_result ? `Last run updated ${s.last_result.updated} rows.` : 'Apply current rates to past usage.');
+            // Idle: the footer hint next to the label already says what a run does.
+            : (s.last_result ? `Last run updated ${s.last_result.updated} rows.` : '');
     }
 
     function toast(msg) {

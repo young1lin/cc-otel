@@ -8,374 +8,419 @@
     <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="favicon-48.png" type="image/png" sizes="48x48">
     <link rel="shortcut icon" href="favicon.ico">
-    <link rel="stylesheet" href="style.css?v=50">
+    <link rel="stylesheet" href="style.css?v=55">
     <link rel="stylesheet" href="vendor/flatpickr.min.css">
     <script src="vendor/echarts.min.js"></script>
     <script src="vendor/flatpickr.min.js"></script>
 </head>
 <body>
 
-<nav class="topnav">
-    <button type="button" class="logo" id="nav-logo" title="Reset to Today — Claude Code OTEL receiver">
-        <img class="logo-icon" src="logo.svg" alt="" decoding="async" />
-        <span class="logo-text">CC-OTEL</span>
-    </button>
-    <div class="toolbar-filters">
-        <div class="range-tabs">
-            <div class="day-dropdown-wrap">
-                <button type="button" class="range-btn active" id="day-dropdown-btn" data-range="today">Today <span class="dropdown-arrow">&#9662;</span></button>
-                <div class="day-dropdown" id="day-dropdown"></div>
-            </div>
-            <button type="button" class="range-btn" data-range="week">7 Days</button>
-            <button type="button" class="range-btn" data-range="month">30 Days</button>
-            <button type="button" class="range-btn" data-range="all">All Time</button>
-        </div>
-        <div class="granularity-sw" id="granularity-switch" role="group" aria-label="Chart granularity" style="display:none">
-            <button type="button" class="gran-btn active" data-gran="day" aria-pressed="true">Day</button>
-            <button type="button" class="gran-btn" data-gran="month" aria-pressed="false">Month</button>
-        </div>
-        <div class="custom-range" id="custom-range-wrap" title="Pick a date range">
-            <svg class="calendar-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg>
-            <input type="text" id="custom-range-picker" aria-label="Date range" class="range-date-pick" placeholder="Date range" autocomplete="off" spellcheck="false">
-        </div>
-    </div>
-    <div class="toolbar-right">
-        <div class="layout-switch" role="group" aria-label="Dashboard layout">
-            <button type="button" data-layout="split" aria-label="Split" title="Split chart and model ranking" aria-pressed="true">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3v14"/></svg><span>Split</span>
-            </button>
-            <button type="button" data-layout="wide" aria-label="Wide" title="Full-width chart" aria-pressed="false">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M5 13v-3m5 3V7m5 6V9"/></svg><span>Wide</span>
-            </button>
-            <button type="button" data-layout="table" aria-label="Table" title="Focus on the selected detail tab" aria-pressed="false">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M2 12.5h16M8 8v9"/></svg><span>Table</span>
-            </button>
-        </div>
-        <button type="button" class="status-wrap" id="status-btn" aria-label="Server status" title="Server status">
-            <span class="status-dot" id="status-dot"></span>
-            <span id="status-label">connecting…</span>
-        </button>
-        <button type="button" class="database-import-toggle" id="database-import-btn"
-                title="Import data" aria-label="Import data">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor"
-                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
-                 aria-hidden="true">
-                <ellipse cx="10" cy="12.2" rx="5.8" ry="2.2"/>
-                <path d="M4.2 12.2v3.1c0 1.2 2.6 2.2 5.8 2.2s5.8-1 5.8-2.2v-3.1"/>
-                <path d="M10 2.5v6.1"/>
-                <path d="m7.7 6.5 2.3 2.3 2.3-2.3"/>
-            </svg>
-            <span class="database-import-badge" id="database-import-badge" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="pricing-toggle" id="pricing-btn" title="Pricing Table" aria-label="Pricing table">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></svg>
-        </button>
-        <button type="button" aria-label="Toggle theme" class="theme-toggle" id="theme-toggle" title="Toggle theme">
-            <svg id="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="5"/>
-                <path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
-            </svg>
-            <svg id="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-        </button>
-    </div>
-</nav>
+<div class="app" id="app" data-side="full">
+    <div class="dscrim" id="drawer-scrim" hidden></div>
 
-<div class="layout" data-view="split">
-
-    <!-- Source tabs removed: the merge's final state is ONE unified view —
-         every client (Codex included) renders in the same dashboard; the
-         Request Log Source column and the Clients panel attribute rows. -->
-
-    <div class="kpi-row">
-        <div class="hero-stats">
-            <button type="button" class="hero-stat kpi-btn" id="kpi-total-cost" title="Breakdown by model">
-                <div class="hero-stat-label">Total Cost</div>
-                <div class="hero-stat-value cost" id="h-cost">—</div>
+    <!-- ── Sidebar: the only global navigation ─────────────────────────── -->
+    <aside class="side" id="sidebar" aria-label="Sidebar">
+        <div class="brand">
+            <button type="button" class="logo" id="nav-logo" title="Reset to Today — cc-otel" aria-label="cc-otel — reset to Today">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 12.5V9M8 12.5V4M12.5 12.5V7"></path></svg>
             </button>
-            <button type="button" class="hero-stat kpi-btn" id="kpi-input" title="Input-side total: uncached + cache read + cache create (same as chart). Click for breakdown by model.">
-                <div class="hero-stat-label">Input</div>
-                <div class="hero-stat-value" id="h-input">—</div>
+            <b>cc-otel</b><small id="app-version" aria-hidden="true"></small>
+            <button type="button" class="ib sbt" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Alt+B" title="Collapse sidebar (Ctrl+Alt+B)">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"></rect><path d="M6.2 3v10"></path><path class="chev" d="M10.2 6.2 12 8l-1.8 1.8" stroke-linecap="round"></path></svg>
             </button>
-            <button type="button" class="hero-stat kpi-btn" id="kpi-output" title="Breakdown by model">
-                <div class="hero-stat-label">Output</div>
-                <div class="hero-stat-value" id="h-output">—</div>
-            </button>
-            <button type="button" class="hero-stat kpi-btn" id="kpi-cache-hit" title="Breakdown by model">
-                <div class="hero-stat-label">Cache Hit</div>
-                <div class="hero-stat-value saving" id="h-cache">—</div>
-            </button>
-            <button type="button" class="hero-stat kpi-btn" id="kpi-requests" title="Breakdown by model">
-                <div class="hero-stat-label">Requests</div>
-                <div class="hero-stat-value" id="h-reqs">—</div>
-            </button>
-            <div id="insights-bar" hidden>
-                <button type="button" id="insights-details-btn" title="Usage calendar and details" aria-haspopup="dialog">
-                    <span>Active days <span aria-hidden="true">›</span></span><span id="active-day-count"></span>
-                </button>
-                <div id="activity-strip"></div>
-            </div>
         </div>
-    </div>
-
-    <div class="overview">
-        <section class="chart-section main-plot" aria-labelledby="chart-title">
-            <div class="chart-section-header">
-                <div class="plot-heading">
-                    <h2 class="chart-section-title" id="chart-title">Usage by model</h2>
-                    <button type="button" id="mobile-models" aria-haspopup="dialog">Models</button>
-                    <button type="button" id="main-legend-all-btn" class="rate-btn" style="display:none" aria-label="Show all models">All models</button>
-                </div>
-                <div class="metric-sw" role="group" aria-label="Usage metric">
-                    <button type="button" class="metric-sw-btn active" data-metric="tokens" aria-pressed="true">Tokens</button>
-                    <button type="button" class="metric-sw-btn" data-metric="cost" aria-pressed="false">Cost</button>
-                    <button type="button" class="metric-sw-btn" data-metric="requests" aria-pressed="false">Requests</button>
+        <nav class="sn" aria-label="Views">
+            <div class="nl">Views</div>
+            <button type="button" class="ni" data-view="overview" aria-current="page" title="Overview">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11"></path><path d="M4 10.5V8M8 10.5V4.5M12 10.5V6.5"></path></svg>
+                <span class="lb">Overview</span>
+            </button>
+            <button type="button" class="ni" data-view="sessions" title="Sessions">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"></rect><path d="M2.5 6.5h11M5.5 6.5v6"></path></svg>
+                <span class="lb">Sessions</span><span class="ct" id="nav-count-sessions"></span>
+            </button>
+            <button type="button" class="ni" data-view="requests" title="Requests">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7"></path></svg>
+                <span class="lb">Requests</span><span class="ct" id="nav-count-requests"></span>
+            </button>
+            <button type="button" class="ni" data-view="clients" title="Clients">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="8" rx="1.5"></rect><path d="M5.5 13.5h5M8 11v2.5"></path></svg>
+                <span class="lb">Clients</span><span class="ct" id="nav-count-clients"></span>
+            </button>
+            <button type="button" class="ni" data-view="rate" title="Rate">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 1 1 11 0"></path><path d="M8 11.5l2.6-3.2"></path></svg>
+                <span class="lb">Rate</span><span class="ct" id="nav-count-rate"></span>
+            </button>
+        </nav>
+        <div class="nl">Data</div>
+            <button type="button" class="ni" id="calendar-btn" aria-haspopup="dialog" title="Usage calendar">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"></rect><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"></path><path d="M5.5 9.5h1.2M7.6 9.5h1.2M9.7 9.5h1.2M5.5 11.5h1.2M7.6 11.5h1.2" stroke-width="1.2"></path></svg>
+                <span class="lb">Calendar</span>
+            </button>
+            <button type="button" class="ni" id="pricing-btn" aria-haspopup="dialog" title="Pricing table">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.5 2.5H13v4.5l-6 6-4.5-4.5 6-6z"></path><circle cx="10.6" cy="4.9" r=".9"></circle></svg>
+                <span class="lb">Pricing</span>
+            </button>
+<button type="button" class="ni" id="database-import-btn" aria-haspopup="dialog" title="Import data" aria-label="Import data">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7M5 6.8 8 9.8l3-3M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"></path></svg>
+                <span class="lb">Import</span>
+                <span class="database-import-badge" id="database-import-badge" aria-hidden="true"></span>
+            </button>
+            <div class="sf">
+            <button type="button" class="live" id="status-btn" aria-haspopup="dialog" title="Server status">
+                <span class="dot" id="status-dot" data-state="connecting" aria-hidden="true"></span>
+                <span class="lt"><b id="status-label" aria-live="polite">Connecting</b><small id="status-updated">—</small></span>
+            </button>
+            <div class="thseg">
+                <div class="sg" role="group" aria-label="Theme">
+                    <button type="button" class="sb" id="theme-dark" aria-pressed="true">Dark</button>
+                    <button type="button" class="sb" id="theme-light" aria-pressed="false">Light</button>
                 </div>
             </div>
-            <div id="wide-legend"></div>
-            <div class="chart-wrap" id="main-chart"></div>
-            <div id="chart-empty" hidden>No usage in this period</div>
-        </section>
-        <section class="model-rank" aria-label="Model ranking">
-            <div class="rank-head">
-                <button type="button" id="show-ranking" aria-haspopup="dialog" title="Show all models">Models <span id="rank-count">0</span><span aria-hidden="true">›</span></button>
-                <span id="rank-metric"></span>
-            </div>
-            <div id="ranking"></div>
-        </section>
-    </div>
+            <button type="button" class="ib thib theme-toggle" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+                <svg class="sun" id="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                <svg class="moon" id="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+            </button>
+        </div>
+    </aside>
 
-    <div class="panel-header">
-        <div class="panel-tabs" role="group" aria-label="Detail view">
-            <button type="button" class="panel-btn active" data-panel="daily" aria-controls="panel-daily" aria-pressed="true">Daily Detail</button>
-            <button type="button" class="panel-btn" data-panel="sessions" aria-controls="panel-sessions" aria-pressed="false">Sessions</button>
-            <button type="button" class="panel-btn" data-panel="requests" aria-controls="panel-requests" aria-pressed="false">Request Log</button>
-            <button type="button" class="panel-btn" data-panel="rate" aria-controls="panel-rate" aria-pressed="false">Rate</button>
-            <button type="button" class="panel-btn" data-panel="clients" aria-controls="panel-clients" aria-pressed="false">Clients</button>
-        </div>
-        <div class="panel-actions" data-tools="daily">
-            <label class="panel-search">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-                <input type="search" id="daily-search" placeholder="Search models" aria-label="Search models" autocomplete="off">
-            </label>
-            <div class="daily-subtabs" role="group" aria-label="Daily detail view">
-                <button type="button" class="daily-subtab active" id="daily-view-day" aria-controls="daily-byday" aria-pressed="true">By day</button>
-                <button type="button" class="daily-subtab" id="daily-view-hour" aria-controls="daily-byhour" aria-pressed="false">Timeline</button>
-                <button type="button" class="daily-subtab" id="daily-view-hourday" aria-controls="daily-byhourday" aria-pressed="false" title="Sum each local hour across the selected dates">Hour of day</button>
-            </div>
-        </div>
-        <div class="panel-actions" data-tools="sessions">
-            <span id="session-count"></span>
-            <button type="button" id="sessions-refresh-btn" class="rate-btn">Refresh</button>
-        </div>
-        <div class="panel-actions" data-tools="clients">
-            <span title="Grouped by OTLP service.name"><span id="clients-count">—</span> clients</span>
-            <label class="panel-search">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-                <input type="search" id="clients-search" placeholder="Search clients" aria-label="Search clients" autocomplete="off">
-            </label>
-            <button type="button" id="clients-refresh-btn" class="rate-btn">Refresh</button>
-        </div>
-        <div class="panel-actions rate-controls" data-tools="rate">
-            <div class="rate-seg" role="group" aria-label="Rate calculation">
-                <button type="button" aria-pressed="true" class="gran-btn active" data-method="weighted" title="Weighted overall throughput&#10;SUM(tokens) × 1000 ÷ SUM(duration_ms)&#10;Total tokens ÷ total time; long/slow (queued) requests dominate.&#10;Excludes local tool execution time.&#10;加权吞吐，排队久的请求权重更大；不含工具执行时间。">Weighted</button>
-                <button type="button" aria-pressed="false" class="gran-btn" data-method="avg" title="Per-request average&#10;AVG(tokens × 1000 ÷ duration_ms)&#10;Arithmetic mean of each request's tok/s; every request weighted equally.&#10;Excludes local tool execution time.&#10;单请求速率的算术平均，每条请求等权重；不含工具执行时间。">Avg</button>
-            </div>
-            <select id="rate-bucket-dd" aria-label="Rate time bucket">
-                <option value="5">5 min</option>
-                <option value="10">10 min</option>
-                <option value="15">15 min</option>
-                <option value="30">30 min</option>
-                <option value="60">60 min</option>
-            </select>
-            <button type="button" id="rate-refresh-btn" class="rate-btn">Refresh</button>
-            <button type="button" id="rate-legend-all-btn" class="rate-btn" style="display:none" title="Show every model curve">All models</button>
-        </div>
-        <div class="panel-filter" id="request-filter">
-            <select id="model-filter" data-picker="models" aria-label="Filter requests by model">
-                <option value="">All Models</option>
-            </select>
-            <button type="button" id="requests-refresh-btn" class="rate-btn">Refresh</button>
-        </div>
-    </div>
-
-    <div id="panel-daily" class="panel active">
-        <div id="daily-byday">
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th rowspan="2">Date</th>
-                            <th rowspan="2">Model</th>
-                            <th rowspan="2">Requests</th>
-                            <th colspan="3" class="th-group">Input</th>
-                            <th rowspan="2">Output</th>
-                            <th rowspan="2">Cost</th>
-                        </tr>
-                        <tr>
-                            <th>Uncached</th>
-                            <th>Cache Read</th>
-                            <th class="col-cache-create">Cache Create</th>
-                        </tr>
-                    </thead>
-                    <tbody id="daily-tbody"></tbody>
-                </table>
-            </div>
-            <div id="daily-pagination" class="pagination"></div>
+    <div class="main">
+        <!-- Phone top bar: drawer, brand, status, theme -->
+        <div class="mtb">
+            <button type="button" class="ib" id="menu-btn" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"></path></svg>
+            </button>
+            <span class="logo" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 12.5V9M8 12.5V4M12.5 12.5V7"></path></svg></span>
+            <b>cc-otel</b><span class="sp"></span>
+            <button type="button" class="ib" id="status-btn-m" aria-haspopup="dialog" aria-label="Server status" title="Server status"><span class="dot" id="status-dot-m" data-state="connecting" aria-hidden="true"></span></button>
+            <button type="button" class="ib theme-toggle" id="theme-toggle-m" aria-label="Toggle theme" title="Toggle theme">
+                <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+            </button>
         </div>
 
-        <div id="daily-byhour" style="display:none">
-            <div class="chart-section hourly-section">
-                <div class="chart-section-header">
-                    <div class="detail-chart-heading">
-                        <span class="chart-section-title">Timeline by model</span>
-                        <span class="hourly-hint">Intervals in date order · Up to 7 days</span>
+        <!-- ── Page header: title, scope line, scope controls ────────────── -->
+        <header class="ph">
+            <div class="phi">
+                <div><h1 id="page-title">Overview</h1><div class="sc" id="scope-line" aria-live="polite">Loading</div></div>
+                <div class="ctl">
+                    <div class="sg" role="group" aria-label="Date range">
+                        <div class="pop-wrap" id="day-pop-wrap">
+                            <button type="button" class="sb" id="day-dropdown-btn" data-range="today" aria-haspopup="menu" aria-expanded="false" aria-controls="day-dropdown">Today <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"></path></svg></button>
+                            <div class="pop" id="day-dropdown" role="menu" aria-label="Pick a day" hidden></div>
+                        </div>
+                        <button type="button" class="sb range-btn" data-range="week">7 days</button>
+                        <button type="button" class="sb range-btn" data-range="month">30 days</button>
+                        <button type="button" class="sb range-btn" data-range="all">All time</button>
                     </div>
-                    <div class="chart-controls">
-                        <button type="button" id="intraday-legend-all-btn" class="rate-btn" style="display:none">All models</button>
-                        <select id="intraday-bucket-dd" aria-label="Intraday time bucket">
+                    <div class="custom-range" id="custom-range-wrap" title="Pick a date range">
+                        <svg class="calendar-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3.5" width="10" height="9.5" rx="1.5"/><path d="M3 6.5h10M5.5 2v3M10.5 2v3"/></svg>
+                        <input type="text" id="custom-range-picker" aria-label="Date range" placeholder="Custom" autocomplete="off" spellcheck="false">
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="page" id="page">
+            <!-- ── Overview ─────────────────────────────────────────────────── -->
+            <section class="view is-active" id="view-overview" data-view="overview" aria-label="Overview">
+                <section class="card activity" id="activity-card" hidden aria-labelledby="activity-title">
+                    <div class="act">
+                        <div class="usage-calendar-body usage-calendar-body-activity" id="activity-body">
+                            <div class="usage-calendar-weekdays" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
+                            <div class="usage-calendar-scroll" id="activity-scroll">
+                                <div class="usage-calendar-months" id="activity-months" aria-hidden="true"></div>
+                                <div class="usage-calendar-grid" id="activity-grid" aria-label="Daily activity"></div>
+                                <div class="usage-calendar-dates" id="activity-dates" aria-hidden="true" hidden></div>
+                            </div>
+                        </div>
+                        <div class="act-side">
+                            <div class="act-head">
+                                <h2 id="activity-title">Activity</h2><span class="cap" id="activity-sub"></span>
+                                <span class="chr">
+                                    <div class="usage-calendar-legend" aria-hidden="true"><span>Less</span><span class="usage-calendar-swatch level-0"></span><span class="usage-calendar-swatch level-1"></span><span class="usage-calendar-swatch level-2"></span><span class="usage-calendar-swatch level-3"></span><span class="usage-calendar-swatch level-4"></span><span class="usage-calendar-swatch level-5"></span><span>More</span></div>
+                                    <button type="button" class="lk" id="activity-calendar-btn" aria-haspopup="dialog">Calendar ›</button>
+                                </span>
+                            </div>
+                            <div class="acts" id="activity-stats"></div>
+                        </div>
+                    </div>
+                </section>
+                <div class="hero">
+                    <div class="tabs" role="tablist" aria-label="Metric">
+                        <button type="button" class="tb" role="tab" id="kpi-cost" data-metric="cost" aria-selected="false" aria-controls="chart-zone" tabindex="-1">
+                            <span class="tl">Cost</span>
+                            <span class="tvr"><span class="tv" id="kpi-cost-value">—</span><span class="dl" id="kpi-cost-delta"></span></span>
+                            <span class="td" id="kpi-cost-ctx">—</span>
+                        </button>
+                        <button type="button" class="tb" role="tab" id="kpi-tokens" data-metric="tokens" aria-selected="true" aria-controls="chart-zone" tabindex="0">
+                            <span class="tl">Tokens <span class="hit"><svg class="ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="ring-bg" cx="8" cy="8" r="6"></circle><circle class="ring-fg" id="kpi-tokens-ring" cx="8" cy="8" r="6"></circle></svg><span id="kpi-tokens-hit"></span></span></span>
+                            <span class="tvr"><span class="tv" id="kpi-tokens-value">—</span><span class="dl" id="kpi-tokens-delta"></span></span>
+                            <span class="cbar" id="kpi-tokens-bar" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+                            <span class="tsplit"><span>Input <b id="kpi-tokens-input">—</b> (incl. cache)</span><span>Output <b id="kpi-tokens-output">—</b></span></span>
+                        </button>
+                        <button type="button" class="tb" role="tab" id="kpi-requests" data-metric="requests" aria-selected="false" aria-controls="chart-zone" tabindex="-1">
+                            <span class="tl">Requests</span>
+                            <span class="tvr"><span class="tv" id="kpi-requests-value">—</span><span class="dl" id="kpi-requests-delta"></span></span>
+                            <span class="td" id="kpi-requests-ctx">—</span>
+                        </button>
+                    </div>
+                    <div class="tdm" id="kpi-summary"></div>
+
+                    <div class="cz" id="chart-zone" role="tabpanel" aria-labelledby="kpi-tokens">
+                        <div class="czh">
+                            <div><h2 id="chart-title">Tokens by model</h2><p id="chart-sub"></p></div>
+                            <div class="czr">
+                                <button type="button" class="fchip" id="focus-chip" aria-label="Clear model focus" hidden><span class="dot"></span><span id="focus-chip-name"></span><span class="x" aria-hidden="true">×</span></button>
+                                <div class="wn" id="win-nav" hidden>
+                                    <button type="button" class="ib" id="win-prev" aria-label="Previous buckets" title="Previous"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5 5.5 8l4 4.5"></path></svg></button>
+                                    <button type="button" class="ib" id="win-next" aria-label="Next buckets" title="Next"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5l4 4.5-4 4.5"></path></svg></button>
+                                </div>
+                                <div class="sg" id="grain-switch" role="group" aria-label="Chart grain">
+                                    <button type="button" class="sb gran-btn" data-gran="day" aria-pressed="true">Day</button>
+                                    <button type="button" class="sb gran-btn" data-gran="week" aria-pressed="false">Week</button>
+                                    <button type="button" class="sb gran-btn" data-gran="month" aria-pressed="false">Month</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="cwrap" id="main-chart"></div>
+                        <div class="chart-empty" id="chart-empty" hidden></div>
+                        <div class="legend" id="chart-legend">
+                            <span><i class="key-body"></i>Input (uncached + cache read + cache create)</span>
+                            <span><i class="key-cap"></i>Output</span>
+                            <span class="note" id="legend-note">One bar per model · colour = model · click a bar to isolate it</span>
+                        </div>
+                        <div class="hist" id="hist-nav" hidden>
+                            <div class="histh"><span><b>History</b> · <span id="hist-span"></span></span><span class="hinth">Drag the window, pull an edge to resize, or focus it and use + − ← →</span></div>
+                            <div class="nv" id="history-nav" role="slider" tabindex="0" aria-label="Visible chart window" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext=""></div>
+                            <div class="yrs" id="hist-years" aria-hidden="true"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ovg">
+                    <section class="card" aria-labelledby="models-title">
+                        <div class="ch">
+                            <h2 id="models-title">Models</h2><span class="pill" id="rank-count">0</span>
+                            <span class="chr"><span class="cap" id="rank-metric"></span></span>
+                        </div>
+                        <div class="ml" id="ranking"></div>
+<div class="cf more"><button type="button" class="lk" id="more-models" hidden></button></div>
+                    </section>
+                    <div class="sidec">
+                        <section class="card" aria-labelledby="clients-mini-title">
+                            <div class="ch"><h2 id="clients-mini-title">Clients</h2><span class="chr"><span class="cap" id="clients-mini-metric"></span></span></div>
+                            <div class="clr" id="clients-mini"></div>
+                            <div class="cf"><button type="button" class="lk" id="open-clients" data-open-view="clients">Open Clients →</button></div>
+                        </section>
+                        <section class="card" aria-labelledby="latest-title">
+                            <div class="ch"><h2 id="latest-title">Latest requests</h2><span class="chr"><span class="cap" id="latest-cap"></span></span></div>
+                            <div class="lrr" id="latest-requests"></div>
+                            <div class="cf"><button type="button" class="lk" id="open-requests" data-open-view="requests">View all →</button></div>
+                        </section>
+                    </div>
+                </div>
+
+                <!-- Detail card: follows the chart grain (Daily / Weekly / Monthly detail) -->
+                <section class="card" id="panel-daily" aria-labelledby="detail-title">
+                    <div class="ch">
+                        <h2 id="detail-title">Daily detail</h2><span class="pill" id="daily-rows" hidden></span>
+                        <span class="chr">
+                            <div class="sg" role="group" aria-label="Detail view">
+                                <button type="button" class="sb" id="daily-view-day" aria-controls="daily-byday" aria-pressed="true">By date</button>
+                                <button type="button" class="sb" id="daily-view-hour" aria-controls="daily-byhour" aria-pressed="false">Timeline</button>
+                                <button type="button" class="sb" id="daily-view-hourday" aria-controls="daily-byhourday" aria-pressed="false" title="Sum each local hour across the selected dates">Hour of day</button>
+                            </div>
+                            <label class="srch"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3 3"></path></svg><input type="search" id="daily-search" placeholder="Filter models" aria-label="Filter models" autocomplete="off"></label>
+                        </span>
+                    </div>
+                    <div id="daily-byday">
+                        <div class="table-wrap">
+                            <table class="t">
+                                <thead>
+                                    <tr>
+                                        <th rowspan="2">Date</th>
+                                        <th rowspan="2">Model</th>
+                                        <th rowspan="2" class="num">Requests</th>
+                                        <th colspan="3" class="th-group">Input</th>
+                                        <th rowspan="2" class="num">Output</th>
+                                        <th rowspan="2" class="num">Cost</th>
+                                    </tr>
+                                    <tr>
+                                        <th class="col-cache-create num">Uncached</th>
+                                        <th class="col-cache-create num">Cache Read</th>
+                                        <th class="col-cache-create num">Cache Create</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="daily-tbody"></tbody>
+                            </table>
+                        </div>
+                        <div id="daily-pagination" class="pagination pager"></div>
+                    </div>
+                    <div id="daily-byhour" hidden>
+                        <div class="intraday-toolbar">
+                            <button type="button" class="btn" id="intraday-legend-all-btn" style="display:none" aria-label="Show all models">All models</button>
+                            <select id="intraday-bucket-dd" aria-label="Intraday time bucket">
+                                <option value="5">5 min</option>
+                                <option value="10">10 min</option>
+                                <option value="15">15 min</option>
+                                <option value="30">30 min</option>
+                                <option value="60">60 min</option>
+                            </select>
+                            <span class="cap">Intervals in date order · up to 7 days</span>
+                        </div>
+                        <div class="chart-wrap" id="hourly-chart" style="height:320px"></div>
+                    </div>
+                    <div id="daily-byhourday" hidden>
+                        <div class="hourday-filters">
+                            <button type="button" class="btn" id="hourday-legend-all-btn" style="display:none" aria-label="Show all models">All models</button>
+                            <select id="hourday-client" data-picker="clients" aria-label="Filter hour-of-day by client"></select>
+                            <select id="hourday-model" data-picker="models" aria-label="Filter hour-of-day by model"></select>
+                            <span class="cap">Each local hour summed across all selected days</span>
+                        </div>
+                        <div class="chart-wrap" id="hourday-chart" style="height:360px"></div>
+                    </div>
+                </section>
+            </section>
+
+            <!-- ── Sessions page ────────────────────────────────────────────── -->
+            <section class="view card" id="panel-sessions" data-view="sessions" aria-label="Sessions" hidden>
+                <div class="ch">
+                    <h2>Sessions</h2>
+                    <span class="chr"><span class="cap" id="session-count"></span><button type="button" class="btn" id="sessions-refresh-btn">Refresh</button></span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Session</th>
+                                <th>User</th>
+                                <th>Started</th>
+                                <th class="num">Requests</th>
+                                <th class="num">Uncached</th>
+                                <th class="num">Output</th>
+                                <th class="num">Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sessions-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="sessions-pagination" class="pagination"></div>
+            </section>
+
+            <!-- ── Requests page ────────────────────────────────────────────── -->
+            <section class="view card" id="panel-requests" data-view="requests" aria-label="Requests" hidden>
+                <div class="ch">
+                    <h2>Requests</h2>
+                    <span class="chr" id="request-filter">
+                        <select id="model-filter" data-picker="models" aria-label="Filter requests by model">
+                            <option value="">All Models</option>
+                        </select>
+                        <button type="button" class="btn" id="requests-refresh-btn">Refresh</button>
+                    </span>
+                </div>
+                <details class="request-stats" open>
+                    <summary>Model performance</summary>
+                    <div class="table-wrap" id="duration-stats-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Model</th>
+                                    <th class="num">Requests</th>
+                                    <th class="num sortable" data-sort-key="avg_duration_ms" data-sort-label="Avg Duration" title="Sort by average duration">Avg Duration</th>
+                                    <th class="num sortable" data-sort-key="avg_out_tokens_per_s" data-sort-label="Out tok/s (avg)" title="Out tokens/s — per-request average. Arithmetic mean of each request's tok/s; every request weighted equally. Excludes local tool execution time.">Out tok/s (avg)</th>
+                                    <th class="num sortable" data-sort-key="weighted_out_tokens_per_s" data-sort-label="Out tok/s (wt)" title="Out tokens/s — weighted overall throughput: SUM(output_tokens) × 1000 ÷ SUM(duration_ms). Long/slow (queued) requests dominate. Excludes local tool execution time.">Out tok/s (wt)</th>
+                                    <th class="num sortable ttft-col" data-sort-key="avg_ttft_ms" data-sort-label="Avg TTFT" title="TTFT = Time To First Token (ms). Click to sort." style="display:none">Avg TTFT</th>
+                                    <th class="num sortable" data-sort-key="min_duration_ms" data-sort-label="Min" title="Sort by minimum duration">Min</th>
+                                    <th class="num sortable" data-sort-key="max_duration_ms" data-sort-label="Max" title="Sort by maximum duration">Max</th>
+                                </tr>
+                            </thead>
+                            <tbody id="duration-stats-tbody"></tbody>
+                        </table>
+                    </div>
+                </details>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Model</th>
+                                <th>Source</th>
+                                <th>User</th>
+                                <th class="num">Uncached</th>
+                                <th class="num">Output</th>
+                                <th class="num">Cache Read</th>
+                                <th class="num col-cache-create">Cache Create</th>
+                                <th class="num">Cost</th>
+                                <th class="num" title="TTFT = Time To First Token (ms). How long it took to receive the first token after the request started.">TTFT</th>
+                                <th class="num">Duration</th>
+                            </tr>
+                        </thead>
+                        <tbody id="request-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="requests-pagination" class="pagination"></div>
+            </section>
+
+            <!-- ── Clients page ─────────────────────────────────────────────── -->
+            <section class="view card" id="panel-clients" data-view="clients" aria-label="Clients" hidden>
+                <div class="ch">
+                    <h2>Clients</h2>
+                    <span class="chr" data-tools="clients">
+                        <span class="cap"><span id="clients-count">—</span> clients</span>
+                        <label class="srch"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3 3"></path></svg><input type="search" id="clients-search" placeholder="Search clients" aria-label="Search clients" autocomplete="off"></label>
+                        <button type="button" class="btn" id="clients-refresh-btn">Refresh</button>
+                    </span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Client</th>
+                                <th class="num">Requests</th>
+                                <th class="num">Uncached</th>
+                                <th class="num">Cache Read</th>
+                                <th class="num">Cache Create</th>
+                                <th class="num">Output</th>
+                                <th class="num">Total Tokens</th>
+                                <th class="num">Share</th>
+                                <th class="num">Cache Hit</th>
+                                <th class="num">Cost</th>
+                                <th class="num">Models</th>
+                                <th>Active</th>
+                            </tr>
+                        </thead>
+                        <tbody id="clients-tbody"></tbody>
+                        <tfoot id="clients-no-match" hidden><tr><td colspan="12" class="no-results">No matching clients</td></tr></tfoot>
+                    </table>
+                </div>
+            </section>
+
+            <!-- ── Rate page ────────────────────────────────────────────────── -->
+            <section class="view card" id="panel-rate" data-view="rate" aria-label="Rate" hidden>
+                <div class="ch">
+                    <h2>Token rate over time</h2>
+                    <span class="chr rate-controls" data-tools="rate">
+                        <div class="sg rate-seg" role="group" aria-label="Rate calculation">
+                            <button type="button" class="sb gran-btn" data-method="weighted" aria-pressed="true" title="Weighted overall throughput: SUM(tokens) × 1000 ÷ SUM(duration_ms). Long/slow (queued) requests dominate. Excludes local tool execution time.">Weighted</button>
+                            <button type="button" class="sb gran-btn" data-method="avg" aria-pressed="false" title="Per-request average: arithmetic mean of each request's tok/s; every request weighted equally. Excludes local tool execution time.">Avg</button>
+                        </div>
+                        <select id="rate-bucket-dd" aria-label="Rate time bucket">
                             <option value="5">5 min</option>
                             <option value="10">10 min</option>
                             <option value="15">15 min</option>
                             <option value="30">30 min</option>
                             <option value="60">60 min</option>
                         </select>
-                    </div>
+                        <button type="button" class="btn" id="rate-refresh-btn">Refresh</button>
+                        <button type="button" class="btn" id="rate-legend-all-btn" style="display:none" aria-label="Show every model curve">All models</button>
+                    </span>
                 </div>
-                <div class="chart-wrap" id="hourly-chart"></div>
-            </div>
-        </div>
-
-        <div id="daily-byhourday" style="display:none">
-            <div class="chart-section hourly-section">
-                <div class="chart-section-header">
-                    <div class="detail-chart-heading">
-                        <span class="chart-section-title">Hourly totals</span>
-                        <span class="hourly-hint">Each local hour summed across all selected days</span>
-                    </div>
-                    <div class="chart-controls hourday-filters">
-                        <button type="button" id="hourday-legend-all-btn" class="rate-btn" style="display:none">All models</button>
-                        <select id="hourday-client" data-picker="clients" aria-label="Filter hour-of-day by client"></select>
-                        <select id="hourday-model" data-picker="models" aria-label="Filter hour-of-day by model"></select>
-                    </div>
-                </div>
-                <div class="chart-wrap" id="hourday-chart" style="height:380px"></div>
-            </div>
-        </div>
+                <p class="cap view-hint">One curve per model · click the legend to isolate one · tok/s excludes tool time · up to 7 days</p>
+                <div class="chart-wrap" id="rate-chart" style="height:420px"></div>
+            </section>
     </div>
-
-    <div id="panel-sessions" class="panel">
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Session</th>
-                        <th>User</th>
-                        <th>Started</th>
-                        <th>Requests</th>
-                        <th>Input</th>
-                        <th>Output</th>
-                        <th>Cost</th>
-                    </tr>
-                </thead>
-                <tbody id="sessions-tbody"></tbody>
-            </table>
-        </div>
-        <div id="sessions-pagination" class="pagination"></div>
-    </div>
-
-    <div id="panel-requests" class="panel">
-        <details class="request-stats" open>
-            <summary>Model performance</summary>
-            <div class="table-wrap" id="duration-stats-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Model</th>
-                        <th>Requests</th>
-                        <th class="sortable" data-sort-key="avg_duration_ms" data-sort-label="Avg Duration" title="Sort by average duration">Avg Duration</th>
-                        <th class="sortable" data-sort-key="avg_out_tokens_per_s" data-sort-label="Out tok/s (avg)" title="Out tokens/s — per-request average&#10;Formula: AVG(output_tokens × 1000 ÷ duration_ms)&#10;Arithmetic mean of each request's tok/s; every request weighted equally.&#10;Excludes local tool execution time (duration_ms is API request time only, tool_result time is separate).&#10;单请求速率的算术平均，每条请求等权重；不含工具执行时间。">Out tok/s (avg)</th>
-                        <th class="sortable" data-sort-key="weighted_out_tokens_per_s" data-sort-label="Out tok/s (wt)" title="Out tokens/s — weighted overall throughput&#10;Formula: SUM(output_tokens) × 1000 ÷ SUM(duration_ms)&#10;Total tokens ÷ total time; equivalent to a duration-weighted mean, so long/slow (queued) requests dominate.&#10;Excludes local tool execution time (duration_ms is API request time only, tool_result time is separate).&#10;总产出 ÷ 总耗时的加权吞吐，排队久的请求权重更大；不含工具执行时间。">Out tok/s (wt)</th>
-                        <th class="sortable ttft-col" data-sort-key="avg_ttft_ms" data-sort-label="Avg TTFT" title="TTFT = Time To First Token (ms). How long it took to receive the first token after the request started. Click to sort." style="display:none">Avg TTFT</th>
-                        <th class="sortable" data-sort-key="min_duration_ms" data-sort-label="Min" title="Sort by minimum duration">Min</th>
-                        <th class="sortable" data-sort-key="max_duration_ms" data-sort-label="Max" title="Sort by maximum duration">Max</th>
-                    </tr>
-                </thead>
-                <tbody id="duration-stats-tbody"></tbody>
-            </table>
-            </div>
-        </details>
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Time</th>
-                        <th>Model</th>
-                        <th>Source</th>
-                        <th>User</th>
-                        <th>Input</th>
-                        <th>Output</th>
-                        <th>Cache Read</th>
-                        <th class="col-cache-create">Cache Create</th>
-                        <th>Cost</th>
-                        <th title="TTFT = Time To First Token (ms). How long it took to receive the first token after the request started.">TTFT</th>
-                        <th>Duration</th>
-                    </tr>
-                </thead>
-                <tbody id="request-tbody"></tbody>
-            </table>
-        </div>
-        <div id="requests-pagination" class="pagination"></div>
-    </div>
-
-    <div id="panel-rate" class="panel">
-        <div class="chart-section">
-            <div class="chart-section-header">
-                <span class="chart-section-title">Token Rate over Time</span>
-                <span class="hourly-hint">One curve per model · click legend to solo · tok/s excludes tool time · max 7 days</span>
-            </div>
-            <div class="chart-wrap" id="rate-chart" style="height:440px"></div>
-        </div>
-    </div>
-
-    <div id="panel-clients" class="panel">
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Client</th>
-                        <th>Requests</th>
-                        <th>Input (Uncached)</th>
-                        <th>Cache Read</th>
-                        <th>Cache Create</th>
-                        <th>Output</th>
-                        <th>Total Tokens</th>
-                        <th>Share</th>
-                        <th>Cache Hit</th>
-                        <th>Cost</th>
-                        <th>Models</th>
-                        <th>Active</th>
-                    </tr>
-                </thead>
-                <tbody id="clients-tbody"></tbody>
-                <tfoot id="clients-no-match" hidden><tr><td colspan="12" class="no-results">No matching clients</td></tr></tfoot>
-            </table>
-        </div>
-    </div>
-
 </div>
-
-
-<dialog class="modal-backdrop" id="ranking-modal" aria-labelledby="ranking-title" aria-hidden="true" style="display:none">
-    <div class="modal">
-        <div class="modal-header">
-            <h2 class="modal-title" id="ranking-title">Models</h2>
-            <button type="button" class="modal-close" aria-label="Close">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-            </button>
-        </div>
-        <div id="ranking-list" class="modal-body"></div>
-    </div>
-</dialog>
 
 <!-- Status modal -->
 <dialog class="modal-backdrop" id="status-modal" style="display:none" aria-hidden="true" aria-labelledby="status-title">
@@ -563,102 +608,67 @@
         </div>
     </div>
 </dialog>
-
-<!-- Usage calendar details -->
-<dialog class="modal-backdrop" id="insights-modal" style="display:none" aria-hidden="true" aria-labelledby="insights-title">
-    <div class="modal insights-modal">
+<!-- Pricing Table admin modal (opened from #pricing-btn) -->
+<dialog class="modal-backdrop" id="calendar-modal" style="display:none" aria-hidden="true" aria-labelledby="calendar-title">
+    <div class="modal">
         <div class="modal-header">
-            <h2 class="modal-title" id="insights-title">Insights</h2>
-            <button type="button" class="modal-close" id="insights-close" title="Close" aria-label="Close">
+            <div>
+                <h2 class="modal-title" id="calendar-title">Usage calendar</h2>
+                <p class="modal-sub">One cell per day · colour = the selected metric · click a day to open it</p>
+            </div>
+            <div class="sg cal-seg" id="calendar-metric" role="group" aria-label="Calendar metric">
+                <button type="button" class="sb" data-metric="cost" aria-pressed="false">Cost</button>
+                <button type="button" class="sb" data-metric="tokens" aria-pressed="true">Tokens</button>
+                <button type="button" class="sb" data-metric="requests" aria-pressed="false">Requests</button>
+            </div>
+            <button type="button" class="modal-close" id="calendar-close" title="Close" aria-label="Close usage calendar">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
                     <path d="m3.5 3.5 9 9m0-9-9 9"/>
                 </svg>
             </button>
         </div>
-        <div class="modal-segments" id="insights-metric" role="group" aria-label="Usage metric">
-            <button type="button" data-ins-metric="tokens" aria-pressed="true">Tokens</button>
-            <button type="button" data-ins-metric="cost" aria-pressed="false">Cost</button>
-            <button type="button" data-ins-metric="reqs" aria-pressed="false">Requests</button>
-        </div>
         <div class="modal-body">
-            <div class="insights-main">
-                <div class="usage-calendar-visual">
-                    <div class="usage-calendar-visual-head">
-                        <div class="usage-calendar-headline mono" id="usage-calendar-headline">Usage Calendar</div>
-                        <div class="usage-calendar-legend" aria-hidden="true">
-                            <span>Less</span>
-                            <span class="usage-calendar-swatch level-0"></span>
-                            <span class="usage-calendar-swatch level-1"></span>
-                            <span class="usage-calendar-swatch level-2"></span>
-                            <span class="usage-calendar-swatch level-3"></span>
-                            <span class="usage-calendar-swatch level-4"></span>
-                            <span class="usage-calendar-swatch level-5"></span>
-                            <span>More</span>
-                        </div>
+            <div class="usage-calendar-visual">
+                <div class="usage-calendar-visual-head">
+                    <div class="usage-calendar-headline" id="usage-calendar-headline">Usage calendar</div>
+                    <div class="usage-calendar-legend" aria-hidden="true">
+                        <span>Less</span>
+                        <span class="usage-calendar-swatch level-0"></span>
+                        <span class="usage-calendar-swatch level-1"></span>
+                        <span class="usage-calendar-swatch level-2"></span>
+                        <span class="usage-calendar-swatch level-3"></span>
+                        <span class="usage-calendar-swatch level-4"></span>
+                        <span class="usage-calendar-swatch level-5"></span>
+                        <span>More</span>
                     </div>
-                    <div class="usage-calendar-body">
-                        <div class="usage-calendar-weekdays" aria-hidden="true">
-                            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
-                        </div>
-                        <div class="usage-calendar-scroll">
-                            <div class="usage-calendar-months" id="usage-calendar-months" aria-hidden="true"></div>
-                            <div class="usage-calendar-grid" id="usage-calendar-grid" aria-label="Daily usage calendar"></div>
-                            <div class="usage-calendar-dates mono" id="usage-calendar-dates" aria-hidden="true"></div>
-                        </div>
+                </div>
+                <div class="usage-calendar-body">
+                    <div class="usage-calendar-weekdays" aria-hidden="true">
+                        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                    </div>
+                    <div class="usage-calendar-scroll">
+                        <div class="usage-calendar-months" id="usage-calendar-months" aria-hidden="true"></div>
+                        <div class="usage-calendar-grid" id="usage-calendar-grid" aria-label="Daily usage calendar"></div>
+                        <div class="usage-calendar-dates" id="usage-calendar-dates" aria-hidden="true"></div>
                     </div>
                 </div>
             </div>
-            <div class="insights-grid">
-                <section>
-                    <h3>Top model</h3>
-                    <strong id="ins-top-summary"></strong>
-                    <p id="ins-top-alt"></p>
-                </section>
-                <section>
-                    <h3>Active days</h3>
-                    <strong id="ins-active-days-summary"></strong>
-                    <details class="modal-details">
-                        <summary>Show dates</summary>
-                        <p id="ins-active-days-list"></p>
-                    </details>
-                </section>
-            </div>
-            <div class="insights-heading">
-                <h3 id="ins-days-heading">Daily ranking</h3>
-                <select id="insights-model" data-picker="models" aria-label="Model for daily ranking">
-                    <option value="">Daily leader</option>
-                </select>
-            </div>
-            <div class="modal-table-wrap">
-                <table class="modal-table ins-daily" aria-labelledby="ins-days-heading">
-                    <thead>
-                        <tr><th>Date</th><th>Top model</th><th>Rank</th><th class="ins-value">Tokens</th><th>Share</th></tr>
-                    </thead>
-                    <tbody id="ins-daily-rank-tbody"></tbody>
-                </table>
-            </div>
-            <div class="insights-heading">
-                <h3 id="ins-share-heading">Model share</h3>
-                <span>Top 10</span>
-            </div>
-            <div class="modal-table-wrap">
-                <table class="modal-table ins-share" aria-labelledby="ins-share-heading">
-                    <thead>
-                        <tr><th>#</th><th>Model</th><th class="ins-value">Tokens</th><th>Share</th></tr>
-                    </thead>
-                    <tbody id="ins-model-share-tbody"></tbody>
-                </table>
-            </div>
+        </div>
+        <div class="pf-foot">
+            <span class="pf-cap" id="calendar-cap">Days without usage stay empty.</span>
+            <button type="button" class="modal-primary" id="calendar-done">Done</button>
         </div>
     </div>
 </dialog>
 
-<!-- Pricing Table admin modal (opened from #pricing-btn) -->
 <dialog class="modal-backdrop" id="pricing-modal" style="display:none" aria-hidden="true" aria-labelledby="pricing-title">
     <div class="modal">
         <div class="modal-header">
-            <h2 class="modal-title" id="pricing-title">Pricing table</h2>
-            <button type="button" class="modal-close" id="pricing-close" title="Close" aria-label="Close">
+            <div>
+                <h2 class="modal-title" id="pricing-title">Pricing table</h2>
+                <p class="modal-sub">USD per million tokens · prices cost for clients that report none</p>
+            </div>
+            <button type="button" class="modal-close" id="pricing-close" title="Close" aria-label="Close pricing table">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
                     <path d="m3.5 3.5 9 9m0-9-9 9"/>
                 </svg>
@@ -679,7 +689,7 @@
                 <button type="button" class="modal-primary" id="pricing-add" aria-label="Add model"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add<span class="pf-add-label"> model</span></span></button>
             </div>
             <div class="pf-meta">
-                <span><b id="pricing-count">—</b> · USD per million tokens</span>
+                <span><b id="pricing-count">—</b></span>
                 <span class="pf-key">Reported locally</span>
             </div>
             <div class="pf-scroll modal-table-wrap" tabindex="0" role="region" aria-label="Model prices">
@@ -696,13 +706,11 @@
             </div>
             <div class="pf-toast" id="pricing-toast" role="status"></div>
             <div id="pricing-pagination" class="pagination"></div>
-            <div class="pf-foot">
-                <div>
-                    <h3>Historical costs</h3>
-                    <p id="pricing-recompute-lbl"></p>
-                </div>
-                <button type="button" class="modal-secondary" id="pricing-recompute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>Recompute</button>
-            </div>
+        </div>
+        <div class="pf-foot">
+            <span class="pf-cap"><span id="pricing-recompute-hint">Edits apply to new rows; recompute to backfill history.</span> <span id="pricing-recompute-lbl"></span></span>
+            <button type="button" class="modal-secondary" id="pricing-recompute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>Recompute history</button>
+            <button type="button" class="modal-primary" id="pricing-done">Done</button>
         </div>
     </div>
 </dialog>
@@ -720,54 +728,6 @@
     </form>
 </dialog>
 
-<!-- Cost breakdown modal -->
-<dialog class="modal-backdrop" id="cost-modal" style="display:none" aria-hidden="true" aria-labelledby="cost-title">
-    <div class="modal">
-        <div class="modal-header">
-            <h2 class="modal-title" id="cost-title">Cost by model</h2>
-            <button type="button" class="modal-close" id="cost-close" title="Close" aria-label="Close">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-                    <path d="m3.5 3.5 9 9m0-9-9 9"/>
-                </svg>
-            </button>
-        </div>
-        <div class="modal-segments breakdown-view" role="group" aria-label="Breakdown view" hidden>
-            <button type="button" id="breakdown-view-pie" aria-pressed="true">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 2a8 8 0 1 0 10 10H8zM11 2a8 8 0 0 1 7 7h-7z"/></svg>Pie
-            </button>
-            <button type="button" id="breakdown-view-list" aria-pressed="false">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 4h1m3 0h10M3 10h1m3 0h10M3 16h1m3 0h10"/></svg>List
-            </button>
-        </div>
-        <div class="modal-body">
-            <div class="cost-meta"><span id="cost-meta"></span><span id="cost-list-total"></span></div>
-            <p class="modal-message" id="breakdown-message" role="status"></p>
-            <div id="breakdown-pie" hidden>
-                <div class="breakdown-plot">
-                    <div id="breakdown-chart" aria-hidden="true"></div>
-                    <div class="breakdown-total">Total<strong id="breakdown-total"></strong></div>
-                </div>
-                <div id="breakdown-legend" role="group" aria-label="Model shares"></div>
-                <div id="breakdown-selected" role="status"></div>
-            </div>
-            <div id="breakdown-table" hidden>
-                <div class="modal-table-wrap">
-                    <table class="modal-table">
-                        <thead>
-                            <tr>
-                                <th>Model</th>
-                                <th id="cost-col-value">Cost</th>
-                                <th id="cost-share">Share</th>
-                            </tr>
-                        </thead>
-                        <tbody id="cost-tbody"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-</dialog>
-
-<script type="module" src="app.js?v=93"></script>
+<script type="module" src="app.js?v=98"></script>
 </body>
 </html>

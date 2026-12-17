@@ -18,15 +18,19 @@ export function renderPagination(containerId, pageState, reloadFn) {
     el.innerHTML = '';
 
     const prev = document.createElement('button');
-    prev.textContent = '\u2039 Prev';
+    prev.textContent = '\u2039';
+    prev.setAttribute('aria-label', 'Previous page');
     prev.disabled = pageState.page <= 1;
     prev.onclick = () => { pageState.page--; reloadFn(); };
 
     const info = document.createElement('span');
-    info.textContent = `${pageState.page} / ${totalPages}  (${pageState.total} rows)`;
+    const first = (pageState.page - 1) * pageState.pageSize + 1;
+    const last = Math.min(pageState.total, pageState.page * pageState.pageSize);
+    info.textContent = `${first}–${last} of ${pageState.total} rows`;
 
     const next = document.createElement('button');
-    next.textContent = 'Next \u203a';
+    next.textContent = '\u203a';
+    next.setAttribute('aria-label', 'Next page');
     next.disabled = pageState.page >= totalPages;
     next.onclick = () => { pageState.page++; reloadFn(); };
 
@@ -60,5 +64,9 @@ export function renderPagination(containerId, pageState, reloadFn) {
     input.addEventListener('blur', () => { input.value = String(pageState.page); });
     jump.append(input, go);
 
-    el.append(prev, info, next, jump);
+    const page = document.createElement('span');
+    page.className = 'pg-page';
+    page.textContent = pageState.page + ' / ' + totalPages;
+
+    el.append(prev, info, next, page, jump);
 }

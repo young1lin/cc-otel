@@ -1,11 +1,13 @@
 import { modelName } from './overview.js';
 import { state, paging } from './state.js';
-import { fmtNum, escapeHtml, metricValueHtml, rangeToFromTo } from './utils.js';
-import { chartColors } from './theme.js';
+import { fmtNum, escapeHtml, metricValueHtml, rangeToFromTo, fmtMoney, getTodayYMD } from './utils.js';
+import { chartColors, getModelColor } from './theme.js';
+import { effectiveGrain, earliestDate, rangeDayCount } from './filters.js';
+import { buildBuckets, layoutWindow, capacity, detailDateLabel } from './buckets.js';
 import { loadUsageRows, loadIntradayData, loadHoursData } from './api.js';
 import { renderPagination } from './pagination.js';
 import { tokenParts } from './token-math.js';
-import { buildBarTooltip, makeTokenBarColor } from './chart-main.js';
+import { buildBarTooltip, makeTokenBarColor, tokenBarFill } from './chart-main.js';
 import { fillIntradaySlots, defaultVisibleSlots } from './intraday-slots.js';
 import { makeBucketDropdown, normalizeBucket, recommendedBucketForSpan } from './bucket-dropdown.js';
 import { legendGridTop, makeLegendFocus } from './legend-focus.js';
@@ -75,7 +77,11 @@ export function updateDailyViewControls() {
         : `Choose up to ${INTRADAY_MAX_DAYS} days to see the timeline`;
 
     if (!canHour && state.dailyDetailView === 'hour') state.dailyDetailView = 'day';
-    dayBtn.textContent = state.chartGranularity === 'month' ? 'By month' : 'By day';
+    // The detail card follows the chart grain: Daily / Weekly / Monthly detail.
+    const grain = effectiveGrain();
+    dayBtn.textContent = grain === 'month' ? 'By month' : grain === 'week' ? 'By week' : 'By date';
+    const title = document.getElementById('detail-title');
+    if (title) title.textContent = grain === 'month' ? 'Monthly detail' : grain === 'week' ? 'Weekly detail' : 'Daily detail';
     for (const [btn, view] of [[dayBtn, 'day'], [hourBtn, 'hour'], [hourdayBtn, 'hourday']]) {
         const active = state.dailyDetailView === view;
         btn?.classList.toggle('active', active);
@@ -85,9 +91,9 @@ export function updateDailyViewControls() {
     const byDay = document.getElementById('daily-byday');
     const byHour = document.getElementById('daily-byhour');
     const byHourDay = document.getElementById('daily-byhourday');
-    if (byDay) byDay.style.display = state.dailyDetailView === 'day' ? '' : 'none';
-    if (byHour) byHour.style.display = state.dailyDetailView === 'hour' ? '' : 'none';
-    if (byHourDay) byHourDay.style.display = state.dailyDetailView === 'hourday' ? '' : 'none';
+    if (byDay) byDay.hidden = state.dailyDetailView !== 'day';
+    if (byHour) byHour.hidden = state.dailyDetailView !== 'hour';
+    if (byHourDay) byHourDay.hidden = state.dailyDetailView !== 'hourday';
 }
 
 export function setDailyDetailView(view) {
@@ -115,20 +121,37 @@ function metricValueFromRow(r) {
     return tokenParts(r).total;
 }
 
-export function renderDailyRow(r) {
+/** One detail row. Week and month rows carry a readable range in `title`; the date opens its group only. */
+export function renderDailyRow(r, { showDate = true } = {}) {
     const parts = tokenParts(r);
     return [
         '<tr>',
-        '<td class="mono">' + escapeHtml(r.date || '') + '</td>',
+        '<td>' + (showDate ? escapeHtml(r.title || r.date || '') : '') + '</td>',
         '<td>' + modelName(r.model) + '</td>',
-        '<td class="mono">' + Number(r.request_count || 0).toLocaleString('en-US') + '</td>',
-        '<td class="mono">' + fmtNum(parts.uncachedInput) + '</td>',
-        '<td class="mono">' + fmtNum(parts.cacheRead) + '</td>',
-        '<td class="mono">' + fmtNum(parts.cacheCreate) + '</td>',
-        '<td class="mono">' + fmtNum(parts.output) + '</td>',
-        '<td class="cost-val">$' + Number(r.cost_usd || 0).toFixed(4) + '</td>',
+        '<td class="num">' + Number(r.request_count || 0).toLocaleString('en-US') + '</td>',
+        '<td class="num">' + fmtNum(parts.uncachedInput) + '</td>',
+        '<td class="num">' + fmtNum(parts.cacheRead) + '</td>',
+        '<td class="num">' + fmtNum(parts.cacheCreate) + '</td>',
+        '<td class="num">' + fmtNum(parts.output) + '</td>',
+        '<td class="cost-val num">' + fmtMoney(r.cost_usd) + '</td>',
         '</tr>',
     ].join('');
+}
+
+/** Detail rows for any grain: the same buckets the chart draws, newest first. */
+export function detailRows(buckets, { shortDays = false, today = '' } = {}) {
+    const rows = [];
+    for (const b of buckets) {
+        const title = detailDateLabel(b, { shortDays, today });
+        for (const [model, agg] of b.items) {
+            rows.push({
+                date: b.lo, title, model,
+                input_tokens: agg.unc, cache_read_tokens: agg.read, cache_creation_tokens: agg.create,
+                output_tokens: agg.out, cost_usd: agg.cost, request_count: agg.req,
+            });
+        }
+    }
+    return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.model.localeCompare(b.model)));
 }
 
 export async function loadIntraday() {
@@ -178,26 +201,51 @@ export async function loadIntraday() {
     const categories = slots.map((s) => s.label);
 
     const isCost = state.chartMetric === 'cost';
-    const fmtVal = (v) => (isCost ? '$' + Number(v).toFixed(4) : fmtNum(v));
-
-    const series = models.map((model) => ({
-        name: model,
-        type: 'bar',
-        barMaxWidth: 44,
-        // Shared with the main chart — see makeTokenBarColor in chart-main.js.
-        itemStyle: { color: makeTokenBarColor(model) },
-        data: slots.map((s) => {
-            const r = rowAt.get(s.unix + '|' + model);
-            // metricValueFromRow, not tokenParts: Intraday honors the top-bar
-            // Tokens / Cost / Requests switch.
-            return r ? { value: metricValueFromRow(r), raw: r } : 0;
-        }),
-    }));
+    const fmtVal = (v) => (isCost ? '$' + fmtNum(v) : fmtNum(v));
 
     // Open on a working day's worth of buckets; the rest is a pan away. See
     // DEFAULT_WINDOW_MINUTES in intraday-slots.js for why this is a duration
     // rather than a bar count.
-    const visibleBuckets = defaultVisibleSlots(bucketMinutes, slots.length);
+    let visibleBuckets = defaultVisibleSlots(bucketMinutes, slots.length);
+    // Compact slots (D1): bars keep a readable width, so never show more buckets than fit.
+    const plotW = Math.max(0, chartEl.clientWidth - 56 - 20);
+    visibleBuckets = Math.max(1, Math.min(visibleBuckets, capacity(plotW, models.length, 'day'), slots.length));
+    const pseudoBuckets = slots.map((s) => ({
+        items: new Map(models.filter((m) => rowAt.has(s.unix + '|' + m)).map((m) => [m, rowAt.get(s.unix + '|' + m)])),
+    }));
+    const layout = layoutWindow(pseudoBuckets, { s: 0, e: slots.length - 1, on: false }, models, (plotW * slots.length) / visibleBuckets);
+    const metric = state.chartMetric;
+
+    const series = models.map((model) => ({
+        name: model,
+        type: 'custom',
+        clip: true,
+        animation: false,
+        encode: { x: 0, y: 1 },
+        renderItem(params, api) {
+            const i = params.dataIndex;
+            const x0 = layout.slots[i]?.get(model);
+            if (x0 == null) return null;
+            const value = api.value(1);
+            if (!(value > 0)) return null;
+            const base = api.coord([i, 0]);
+            const yTop = api.coord([i, value])[1];
+            const r = rowAt.get(slots[i].unix + '|' + model);
+            const color = getModelColor(model);
+            return {
+                type: 'rect',
+                shape: { x: base[0] - layout.colW / 2 + x0, y: yTop, width: layout.barW, height: Math.max(1, base[1] - yTop) },
+                style: { fill: metric === 'tokens' ? tokenBarFill(color, r) : color },
+                emphasis: { style: { opacity: 0.8 } },
+            };
+        },
+        // metricValueFromRow, not tokenParts: Intraday honors the top-bar
+        // Tokens / Cost / Requests switch.
+        data: slots.map((s, i) => {
+            const r = rowAt.get(s.unix + '|' + model);
+            return r ? { value: [i, metricValueFromRow(r)], raw: r } : null;
+        }),
+    }));
     const hasZoom = slots.length > visibleBuckets;
     // Ascending time: the newest buckets are on the right, so anchor there.
     const winPct = hasZoom ? Math.round((visibleBuckets / slots.length) * 100) : 100;
@@ -621,15 +669,20 @@ export async function loadDailyTable() {
     const isCurrent = beginLatestRequest('daily-panel');
     const { from, to } = rangeToFromTo(state.currentRange);
     try {
-        const rows = await loadUsageRows(from, to, state.chartGranularity);
+        const grain = effectiveGrain();
+        const apiRows = await loadUsageRows(from, to, grain === 'month' ? 'month' : 'day');
         if (!isCurrent()) return;
+        const lo = from === '1970-01-01' ? (earliestDate() || apiRows[0]?.date || to) : from;
+        const rows = detailRows(buildBuckets(lo, to, grain, apiRows), { shortDays: rangeDayCount() <= 7, today: getTodayYMD() });
         const search = document.getElementById('daily-search').value;
         const result = dailyPage(rows, search, paging.daily);
         paging.daily.page = result.page;
         paging.daily.total = result.total;
         const empty = search.trim() ? 'No matching models' : 'No data';
-        document.getElementById('daily-tbody').innerHTML = result.data.map(renderDailyRow).join('') ||
+        document.getElementById('daily-tbody').innerHTML = result.data.map((r, i) => renderDailyRow(r, { showDate: i === 0 || result.data[i - 1].date !== r.date })).join('') ||
             '<tr><td colspan="8" class="no-results">' + empty + '</td></tr>';
+        const pill = document.getElementById('daily-rows');
+        if (pill) { pill.textContent = result.total.toLocaleString('en-US') + ' rows'; pill.hidden = result.total === 0; }
         renderPagination('daily-pagination', paging.daily, loadDailyTable);
     } catch (e) { if (isCurrent()) console.error('daily table:', e); }
 }

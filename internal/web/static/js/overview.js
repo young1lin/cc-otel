@@ -1,40 +1,23 @@
+// Overview page below the chart: model ranking, clients mini card, latest
+// requests and the model focus chip. Everything renders from data the chart
+// and dashboard loaders already fetched.
 import { state } from './state.js';
 import { getModelColor } from './theme.js';
-import { fmtNum, escapeHtml, metricValueHtml } from './utils.js';
-import { tokenParts } from './token-math.js';
+import { fmtNum, fmtMoney, fmtUSD, escapeHtml, sourceLabel } from './utils.js';
+import { metricOf } from './buckets.js';
 
-const metricLabels = { tokens: 'Tokens', cost: 'Cost', requests: 'Requests' };
-const byId = id => document.getElementById(id);
+const byId = (id) => document.getElementById(id);
+const METRIC_LABEL = { tokens: 'Tokens', cost: 'Cost', requests: 'Requests' };
+const TOP_N = 8;
+let showAll = false;
+let onRedraw = () => {};
+let onOpenClients = () => {};
 
-export function layoutMode(value) {
-    return value === 'wide' || value === 'table' ? value : 'split';
-}
-
+/** Metric of an API usage row (table rows, intraday rows). */
 export function metricValue(row, metric) {
-    if (metric === 'cost') return Number(row.cost_usd || 0);
-    if (metric === 'requests') return Number(row.request_count || 0);
-    return tokenParts(row).total;
-}
-
-// The ranking describes the whole selected period, even after zooming or
-// isolating one series. Use the same rows as the bar chart.
-export function modelRanking(rows, metric) {
-    const totals = new Map();
-    let sum = 0;
-    for (const row of rows) {
-        const value = metricValue(row, metric);
-        totals.set(row.model, (totals.get(row.model) || 0) + value);
-        sum += value;
-    }
-    return [...totals].map(([name, value]) => ({ name, value, percent: sum ? 100 * value / sum : 0 }))
-        .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
-}
-
-export function visibleBuckets(width, count, models) {
-    if (count <= 7) return count;
-    const narrow = width < 580;
-    const capacity = Math.floor((width - 70) * 0.7 / (Math.max(1, models) * (narrow ? 2.6 : 4)));
-    return Math.min(count, narrow ? 7 : 14, Math.max(2, capacity));
+    return metric === 'cost' ? Number(row.cost_usd) || 0
+        : metric === 'requests' ? Number(row.request_count) || 0
+            : metricOf({ unc: Number(row.input_tokens) || 0, read: Number(row.cache_read_tokens) || 0, create: Number(row.cache_creation_tokens) || 0, out: Number(row.output_tokens) || 0 }, 'tokens');
 }
 
 export function modelName(value) {
@@ -42,127 +25,160 @@ export function modelName(value) {
     return '<span class="model-name" style="--model:' + getModelColor(name) + '">' + escapeHtml(name) + '</span>';
 }
 
-function rankRow({ name, value, percent }, metric) {
-    const amount = metric === 'cost' ? '$' + value.toFixed(value > 0 && value < 0.01 ? 4 : 2)
-        : metric === 'requests' ? value.toLocaleString('en-US') : fmtNum(value);
-    const share = (percent > 0 && percent < 0.1 ? '&lt;0.1' : percent.toFixed(1)) + '%';
-    const label = escapeHtml(name);
-    return `<button type="button" class="rank-item" data-model="${label}" style="--model:${getModelColor(name)}"
-        title="${label} · ${amount} · ${share}">
-        <span class="rank-name">${label}</span><span>${metricValueHtml(metric, amount)}</span><span class="rank-share">${share}</span>
-        <span class="rank-track" aria-hidden="true"><i style="width:${percent}%"></i></span>
-    </button>`;
-}
 
-let ranking;
-let legend;
-let dialog;
-let previous = '';
-
-export function syncModelFocus() {
-    if (!ranking) return;
-    const focus = state.mainLegendFocus;
-    for (const root of [ranking, legend, dialog]) {
-        root.querySelectorAll('[data-model]').forEach(btn => {
-            btn.setAttribute('aria-pressed', String(btn.dataset.model === focus));
-        });
+/**
+ * Per-model totals over the chart buckets in ranking order. lastActive is the
+ * end of the latest bucket that has the model.
+ */
+export function modelTotals(buckets, metric) {
+    const totals = new Map();
+    for (const b of buckets) {
+        for (const [name, agg] of b.items) {
+            const t = totals.get(name) || { name, tokens: 0, input: 0, read: 0, cost: 0, requests: 0, firstActive: b.lo, lastActive: b.hi };
+            t.tokens += agg.unc + agg.read + agg.create + agg.out;
+            t.input += agg.unc + agg.read + agg.create;
+            t.read += agg.read;
+            t.cost += agg.cost;
+            t.requests += agg.req;
+            t.lastActive = b.hi;
+            totals.set(name, t);
+        }
     }
-    const reset = byId('main-legend-all-btn');
-    reset.textContent = focus ? focus + ' ×' : 'All models';
-    reset.title = focus ? 'Show all models · ' + focus : 'Show all models';
+    const rows = [...totals.values()].map((r) => ({ ...r, value: metricOf({ cost: r.cost, req: r.requests, unc: r.tokens, read: 0, create: 0, out: 0 }, metric) }));
+    const sum = rows.reduce((acc, r) => acc + r.value, 0);
+    return rows
+        .map((r) => ({ ...r, percent: sum ? (100 * r.value) / sum : 0 }))
+        .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
 }
 
-// Measure actual labels, including long provider names, and always leave
-// enough space for the overflow action.
-export function fitLegend() {
-    if (!legend?.clientWidth) return;
+const fmtMetric = (metric, r) => metric === 'cost' ? fmtMoney(r.cost) : metric === 'requests' ? r.requests.toLocaleString('en-US') : fmtNum(r.tokens);
+const fmtBy = (metric, v) => metric === 'cost' ? fmtMoney(v) : metric === 'requests' ? v.toLocaleString('en-US') : fmtNum(v);
+const monthOf = (iso) => { const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1)); return d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }) + ' ' + iso.slice(0, 4); };
+/** "since Apr 2026" while the model is still active at the end of the range, else "May 2025 – May 2026". */
+export function activeLabel(r, rangeEnd) {
+    return r.lastActive >= rangeEnd ? 'since ' + monthOf(r.firstActive) : monthOf(r.firstActive) + ' – ' + monthOf(r.lastActive);
+}
+
+function rankHeader(long, metric) {
+    return '<div class="mh" aria-hidden="true"><span>#</span><span>Model</span><span><span class="hint-narrow">Share</span><span class="hint-wide">Share of ' + METRIC_LABEL[metric].toLowerCase() + '</span></span>'
+        + '<span class="r c-tokens">Tokens</span><span class="r c-hit">Hit</span><span class="r c-req">Requests</span><span class="r c-cost">Cost</span>'
+        + (long ? '<span class="r c-ac">Active</span>' : '') + '</div>';
+}
+
+function rankRow(r, index, metric, long, rangeEnd) {
+    const label = escapeHtml(r.name);
+    const share = (r.percent > 0 && r.percent < 0.1 ? '&lt;0.1' : r.percent.toFixed(1)) + '%';
+    const col = (m, cls) => '<span class="r ' + cls + (m === metric ? ' em' : ' mu') + '">' + fmtMetric(m, r) + '</span>';
+    // The client tag names the service that used the model most in this range (from /api/hours).
+    const client = state.modelClients.get(r.name);
+    return '<button type="button" class="mr" data-model="' + label + '" aria-pressed="false" title="' + label + ' · ' + fmtBy(metric, r.value) + ' ' + METRIC_LABEL[metric].toLowerCase() + ' · ' + share + '">'
+        + '<span class="mn">' + (index + 1) + '</span>'
+        + '<span class="nm"><i class="sw" style="background:' + getModelColor(r.name) + '"></i><b>' + label + '</b>'
+        + (long || !client ? '' : '<span class="tag">' + escapeHtml(client) + '</span>') + '</span>'
+        + '<span class="shr"><span><i style="width:' + Math.min(100, r.percent).toFixed(1) + '%"></i></span><em>' + share + '</em></span>'
+        + col('tokens', 'c-tokens')
+        + '<span class="r c-hit mu">' + (r.input ? Math.round((100 * r.read) / r.input) + '%' : '—') + '</span>'
+        + col('requests', 'c-req') + col('cost', 'c-cost')
+        + (long ? '<span class="ac c-ac">' + activeLabel(r, rangeEnd) + '</span>' : '')
+        + '</button>';
+}
+
+/** Top 8 by the current metric, the rest behind "Show all N models". */
+export function renderRanking(buckets, metric, { long = false } = {}) {
+    const list = byId('ranking');
+    if (!list) return;
+    const rows = modelTotals(buckets, metric);
+    const rangeEnd = buckets.length ? buckets[buckets.length - 1].hi : '';
+    list.dataset.metric = metric;
+    list.classList.toggle('wa', long);
+    const count = byId('rank-count');
+    if (count) count.textContent = String(rows.length);
+    const metricEl = byId('rank-metric');
+    if (metricEl) metricEl.innerHTML = '<span class="hint-wide">Ranked by ' + METRIC_LABEL[metric].toLowerCase() + ' · click a row to isolate it in the chart</span><span class="hint-narrow">Tap a row to isolate</span>';
+    if (!rows.length) { list.innerHTML = ''; byId('more-models')?.setAttribute('hidden', ''); return; }
+    const shown = showAll ? rows : rows.slice(0, TOP_N);
+    list.innerHTML = rankHeader(long, metric) + shown.map((r, i) => rankRow(r, i, metric, long, rangeEnd)).join('');
     const more = byId('more-models');
-    if (!more) return;
-    const buttons = [...legend.querySelectorAll('[data-model]')];
-    for (const button of buttons) button.hidden = false;
-    more.hidden = true;
-    if (legend.scrollWidth <= legend.clientWidth) return;
-    more.hidden = false;
-    let hidden = 0;
-    for (const button of buttons.reverse()) {
-        button.hidden = true;
-        more.textContent = '+' + (++hidden) + ' models';
-        if (legend.scrollWidth <= legend.clientWidth) break;
-    }
-}
-
-function updateRows(root, html) {
-    const model = root.contains(document.activeElement) ? document.activeElement.dataset.model : null;
-    const pos = root.scrollTop;
-    root.innerHTML = html;
-    root.scrollTop = pos;
-    if (model) {
-        const current = [...root.querySelectorAll('[data-model]')].find(b => b.dataset.model === model);
-        current?.focus({ preventScroll: true });
-    }
-}
-
-export function renderRanking(rows, metric) {
-    if (!ranking) return;
-    const ranked = modelRanking(rows, metric);
-    const count = ranked.length;
-    byId('chart-empty').hidden = count > 0;
-    byId('rank-count').textContent = count;
-    byId('rank-metric').textContent = metricLabels[metric] + ' · Share';
-    byId('ranking-title').textContent = 'Models · ' + metricLabels[metric];
-    byId('mobile-models').textContent = count + (count === 1 ? ' model' : ' models') + ' ▾';
-    const html = ranked.map(item => rankRow(item, metric)).join('') ||
-        '<p class="rank-empty">No models in this period</p>';
-    if (html !== previous) {
-        previous = html;
-        updateRows(ranking, html);
-        if (dialog.open) updateRows(byId('ranking-list'), html);
-        const keys = ranked.map(({ name }) =>
-            `<button type="button" data-model="${escapeHtml(name)}" style="--model:${getModelColor(name)}">${escapeHtml(name)}</button>`);
-        updateRows(legend, keys.join('') +
-            '<button type="button" id="more-models" aria-haspopup="dialog" hidden></button>');
-        fitLegend();
+    if (more) {
+        more.hidden = rows.length <= TOP_N;
+        more.textContent = showAll ? 'Show top ' + TOP_N : 'Show all ' + rows.length + ' models';
+        more.setAttribute('aria-expanded', String(showAll));
     }
     syncModelFocus();
 }
 
-export function syncLayout() {
-    document.querySelector('.layout').dataset.view = state.layout;
-    document.querySelectorAll('.layout-switch button').forEach(b => {
-        b.setAttribute('aria-pressed', String(b.dataset.layout === state.layout));
-    });
-    fitLegend();
+export function renderClientsMini(clients, metric) {
+    const list = byId('clients-mini');
+    if (!list) return;
+    const key = metric === 'cost' ? 'cost_usd' : metric === 'requests' ? 'request_count' : 'total_tokens';
+    const rows = [...(clients || [])].sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0));
+    const cap = byId('clients-mini-metric');
+    if (cap) cap.textContent = rows.length ? Math.min(4, rows.length) + ' of ' + rows.length + ' clients · by ' + METRIC_LABEL[metric].toLowerCase() : '';
+    // Bars and percentages are each client's share of the range total.
+    const total = rows.reduce((sum, r) => sum + (Number(r[key]) || 0), 0);
+    const fmt = (v) => metric === 'cost' ? fmtMoney(v) : metric === 'requests' ? Number(v).toLocaleString('en-US') : fmtNum(v);
+    list.innerHTML = rows.slice(0, 4).map((r) => {
+        const v = Number(r[key]) || 0;
+        const pct = total ? (v / total) * 100 : 0;
+        return '<button type="button" class="cl-row" data-client="' + escapeHtml(r.service_name) + '" title="' + escapeHtml(sourceLabel(r.service_name)) + '">'
+            + '<b>' + escapeHtml(sourceLabel(r.service_name)) + '</b>'
+            + '<span class="cl-bar" aria-hidden="true"><i style="width:' + pct.toFixed(1) + '%"></i></span>'
+            + '<span class="cl-pct">' + (pct > 0 && pct < 0.1 ? '&lt;0.1' : pct.toFixed(1)) + '%</span><span class="cl-val' + (metric === 'cost' ? ' cost-val' : '') + '">' + fmt(v) + '</span></button>';
+    }).join('');
 }
 
-export function initOverview({ openPopover, closePopover, onLayout, onModel }) {
-    ranking = byId('ranking');
-    legend = byId('wide-legend');
-    dialog = byId('ranking-modal');
-    document.querySelectorAll('.layout-switch button').forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (state.layout === btn.dataset.layout) return;
-            state.layout = layoutMode(btn.dataset.layout);
-            syncLayout();
-            onLayout();
-        });
+export function renderLatestRequests(rows) {
+    const list = byId('latest-requests');
+    if (!list) return;
+    list.innerHTML = (rows || []).slice(0, 5).map((r) => {
+        const ts = String(r.timestamp || '');
+        const time = ts.length >= 16 ? ts.slice(11, 16) : '—';
+        const model = r.actual_model || r.model || 'unknown';
+        return '<div class="lr-row"><span class="lt2">' + escapeHtml(time) + '</span>'
+            + '<span class="nm"><i class="sw" style="background:' + getModelColor(model) + '"></i><b>' + escapeHtml(model) + '</b></span>'
+            + '<span class="lc">' + fmtUSD(r.cost_usd) + '</span></div>';
+    }).join('');
+}
+
+/** Focus chip + ranking pressed state, all from state.mainLegendFocus. */
+export function syncModelFocus() {
+    const focus = state.mainLegendFocus;
+    const chip = byId('focus-chip');
+    if (chip) {
+        chip.hidden = !focus;
+        const name = byId('focus-chip-name');
+        if (name) name.textContent = focus || '';
+        const dot = chip.querySelector?.('.dot');
+        if (dot) dot.style.background = focus ? getModelColor(focus) : '';
+    }
+    document.querySelectorAll('#ranking [data-model]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.model === focus));
     });
-    function showModels(opener) {
-        byId('ranking-list').innerHTML = ranking.innerHTML;
-        openPopover(dialog, opener);
-    }
-    for (const id of ['show-ranking', 'mobile-models']) {
-        byId(id).addEventListener('click', event => showModels(event.currentTarget));
-    }
-    dialog.querySelector('.modal-close').addEventListener('click', () => closePopover(dialog));
-    for (const root of [ranking, legend, byId('ranking-list')]) {
-        root.addEventListener('click', event => {
-            const btn = event.target.closest('button');
-            if (btn?.id === 'more-models') return showModels(btn);
-            if (!btn?.hasAttribute('data-model')) return;
-            if (dialog.open) closePopover(dialog);
-            onModel(btn.dataset.model);
-        });
-    }
-    new ResizeObserver(fitLegend).observe(legend);
-    syncLayout();
+}
+
+export function toggleModelFocus(model) {
+    state.mainLegendFocus = state.mainLegendFocus === model ? null : model;
+    syncModelFocus();
+    onRedraw();
+}
+
+export function initOverview({ onRedraw: redraw = () => {}, onOpenClients: open = () => {} } = {}) {
+    onRedraw = redraw;
+    onOpenClients = open;
+    byId('ranking')?.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-model]');
+        if (row) toggleModelFocus(row.dataset.model);
+    });
+    byId('focus-chip')?.addEventListener('click', () => {
+        state.mainLegendFocus = null;
+        syncModelFocus();
+        onRedraw();
+    });
+    byId('more-models')?.addEventListener('click', () => {
+        showAll = !showAll;
+        renderRanking(state.chartBuckets, state.chartMetric, { long: state.chartLong });
+    });
+    byId('clients-mini')?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-client]')) onOpenClients();
+    });
 }

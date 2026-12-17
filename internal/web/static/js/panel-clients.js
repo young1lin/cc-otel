@@ -13,7 +13,7 @@ import { modelName } from './overview.js';
 // survives a refresh. Keep the visible rows mounted while fresh totals and
 // model data are in flight, including during a burst of SSE updates.
 import { state } from './state.js';
-import { fmtNum, fmtUSD, escapeHtml, rangeToFromTo, formatSourceTag } from './utils.js';
+import { fmtNum, fmtMoney, escapeHtml, rangeToFromTo, formatSourceTag } from './utils.js';
 import { loadClientsData, loadClientModelsData } from './api.js';
 import { beginLatestRequest } from './latest-request.js';
 
@@ -52,7 +52,7 @@ function rowHtml(r, totalTokens) {
         '<td class="mono"><b>' + fmtNum(total) + '</b></td>',
         '<td class="mono">' + shareBar(share) + '</td>',
         '<td class="mono">' + ((Number(r.cache_hit_rate) || 0) * 100).toFixed(1) + '%</td>',
-        '<td class="cost-val">' + fmtUSD(Number(r.cost_usd) || 0) + '</td>',
+        '<td class="cost-val num">' + fmtMoney(Number(r.cost_usd) || 0) + '</td>',
         '<td class="mono">' + (Number(r.model_count) || 0) + '</td>',
         '<td class="mono">' + escapeHtml(days).replace(' → ', '<br>') + '</td>',
         '</tr>',
@@ -77,7 +77,7 @@ function modelRowHtml(m, clientTotal) {
         '<td class="mono"><b>' + fmtNum(total) + '</b></td>',
         '<td class="mono">' + shareBar(share) + '</td>',
         '<td class="mono">' + ((Number(m.cache_hit_rate) || 0) * 100).toFixed(1) + '%</td>',
-        '<td class="cost-val">' + fmtUSD(Number(m.cost_usd) || 0) + '</td>',
+        '<td class="cost-val num">' + fmtMoney(Number(m.cost_usd) || 0) + '</td>',
         '</tr>',
     ].join('');
 }

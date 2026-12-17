@@ -10,11 +10,21 @@ This project follows a lightweight changelog format (Keep a Changelog inspired),
 
 ### Changed
 
+- Rebuilt the web UI shell along the approved v2 design (`docs/internal/design/ui-shell-redesign.md`): a collapsible sidebar (Ctrl+Alt+B, a drawer on phones), a sticky page header, the Cost / Tokens / Requests metric tabs (the selected tab is the chart metric; Tokens folds in the cache-hit ring and the composition bar), the compact-slot chart with one bar per model, Day / Week / Month grain from 60 days on, capacity windowing with a history navigator (replacing dataZoom), the Models ranking beside Clients and Latest requests, a detail table that follows the grain, and calendar heat marks. Chart and data definitions are unchanged. The record of the work is `docs/internal/impl/ui-shell-redesign.md`.
 - Unified import, server status, model breakdown, insights and pricing dialogs. Model and client filters support inline search, and the Cursor import links directly to the usage export page.
 - Daily Detail distinguishes the continuous timeline from hourly totals across days. Click a chart legend entry to isolate a model and click again to restore all models.
+- The day heatmap is back: **Data › Calendar** in the sidebar opens a dialog with one cell per day of the current range (the whole history on All time), coloured by Cost / Tokens / Requests on five levels, a hover tooltip with the day's tokens, cost, requests and top model, and a click that opens that day. Short ranges collapse into a one-row strip; long grids size their cells to fill the dialog.
+- The History navigator keeps its look (grey area-and-line plot and the window outline) and only gains a resizable window: pull either edge (two buckets minimum), or focus it and use `+` / `-` (about a tenth). A hand-sized window survives live refreshes and resets when the range or grain changes. On long ranges the navigator stays even when everything fits, so the window can be shrunk back out of it.
+- The activity heatmap is back on the page: a new **Activity** card at the top of the Overview shows a GitHub-style 7-row grid (one row for ten days or fewer) and follows the hero metric, blue for Tokens / Requests and gold for Cost. Its five intensity bands are ranked, with the same function as the Calendar dialog, so a day keeps its colour in both; beside it sit active days, the average per active day and the busiest day. Clicking a day opens it; `Calendar ›` opens the dialog.
+- Every amount is gold now (`#ffd60a` on dark, `#9a6700` on light): the Cost tab value and context line, the Cost columns, per-request amounts and chart tooltips. Pricing-table rates and chart bar colours are unchanged.
+- In the Tokens tab composition bar the cache-read segment is green; the other three segments keep their colours.
 
 ### Fixed
 
+- All time showed only the last few days and the calendar stayed empty: `loadCalendar` passed the whole response envelope as the calendar array. It now takes `data`, and the range, grain and totals are computed once the calendar has arrived.
+- When the first load and an SSE live round overlapped, the browser's six-connections-per-host limit queued `/api/clients` and friends and the first result was dropped as stale. Concurrent rounds are now merged, and client tags and the session count load in a second pass.
+- The Day / Week / Month switch was hidden on All time (`hidden` was written as the string `"false"`, which still hides, and a URL grain was cleared before the calendar had given All time a length). The switch now uses the property, a URL grain survives the cold start, and the range controls re-sync when the calendar lands.
+- The pricing table squeezed its eight columns into the generic 550 px dialog, wrapping and scrolling sideways. It now follows the mockup dialog: 920 px, fixed columns that never wrap, a two-line Updated stamp, and a footer with the caption on the left and **Recompute history** / **Done** on the right.
 - Reduced flicker during live updates to Clients and preserved expanded details.
 - Cursor previews count duplicates across files in the same upload and respect the option to keep zero-token rows.
 

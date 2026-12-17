@@ -1,36 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutMode, modelName, modelRanking, visibleBuckets } from '../js/overview.js';
-import { dailyPage } from '../js/panel-daily.js';
+import { modelName, modelTotals } from '../js/overview.js';
+import { buildBuckets } from '../js/buckets.js';
+import { dailyPage, detailRows } from '../js/panel-daily.js';
 import { loadUsageRows, resetUsageRows } from '../js/api.js';
 
-test('Split is the default, including for invalid or absent layout parameters', () => {
-    for (const value of ['split', '', undefined, null, 'unknown']) assert.equal(layoutMode(value), 'split');
-    for (const value of ['wide', 'table']) assert.equal(layoutMode(value), value);
+const rows = [
+    { date: '2026-11-02', model: 'a', input_tokens: 1, cache_read_tokens: 2, cache_creation_tokens: 3, output_tokens: 4, cost_usd: 1, request_count: 1 },
+    { date: '2026-11-03', model: 'b', total_tokens: 105, input_tokens: 100, output_tokens: 5, cost_usd: 3, request_count: 2 },
+    { date: '2026-11-09', model: 'a', total_tokens: 5, input_tokens: 5, cost_usd: 1, request_count: 1 },
+];
+
+test('ranking sums the chart buckets per metric with shares and the last active date', () => {
+    const buckets = buildBuckets('2026-11-01', '2026-11-14', 'day', rows);
+    const tokens = modelTotals(buckets, 'tokens');
+    assert.deepEqual(tokens.map(r => r.name), ['b', 'a']);
+    assert.deepEqual(tokens.map(r => r.value), [105, 15]);
+    assert.deepEqual(tokens.map(r => Math.round(r.percent)), [88, 13]);
+    assert.equal(tokens[1].lastActive, '2026-11-09');
+    assert.equal(modelTotals(buckets, 'cost')[0].name, 'b');
+    assert.deepEqual(modelTotals(buckets, 'requests').map(r => r.name), ['a', 'b']);
+    assert.deepEqual(modelTotals([], 'tokens'), []);
 });
 
-test('ranking sums the full period, respects reported totals and includes cache in fallback totals', () => {
-    const rows = [
-        { model: 'a', input_tokens: 1, cache_read_tokens: 2, cache_creation_tokens: 3, output_tokens: 4, cost_usd: 1, request_count: 1 },
-        { model: 'b', total_tokens: 5, input_tokens: 100, cost_usd: 3, request_count: 2 },
-        { model: 'a', total_tokens: 5, cost_usd: 1, request_count: 1 },
-    ];
-    assert.deepEqual(modelRanking(rows, 'tokens'), [
-        { name: 'a', value: 15, percent: 75 },
-        { name: 'b', value: 5, percent: 25 },
-    ]);
-    assert.deepEqual(modelRanking(rows, 'cost')[0], { name: 'b', value: 3, percent: 60 });
-    assert.deepEqual(modelRanking(rows, 'requests').map(r => r.name), ['a', 'b']);
-    assert.deepEqual(modelRanking([{ model: 'x' }], 'tokens'), [{ name: 'x', value: 0, percent: 0 }]);
-    assert.deepEqual(modelRanking([], 'tokens'), []);
-});
-
-test('chart keeps a whole week and reduces the initial window for dense ranges', () => {
-    assert.equal(visibleBuckets(300, 7, 30), 7);
-    assert.equal(visibleBuckets(300, 30, 1), 7);
-    assert.equal(visibleBuckets(900, 30, 1), 14);
-    assert.ok(visibleBuckets(900, 30, 28) < visibleBuckets(900, 30, 3));
-    assert.equal(visibleBuckets(0, 0, 0), 0);
+test('detail rows follow the chart buckets, newest first, with readable week titles', () => {
+    const buckets = buildBuckets('2026-11-01', '2026-11-14', 'week', rows);
+    const detail = detailRows(buckets);
+    assert.equal(detail.length, 3);
+    assert.deepEqual(detail.map(r => r.model), ['a', 'a', 'b']);
+    assert.equal(detail[0].date, '2026-11-09', 'the newest week comes first');
+    assert.match(detail[0].title, /Nov/);
+    assert.deepEqual([detail[1].input_tokens, detail[1].cache_read_tokens, detail[1].cache_creation_tokens, detail[1].output_tokens], [1, 2, 3, 4]);
+    assert.equal(detail[2].input_tokens, 100);
 });
 
 test('model names in the table escape markup', () => {

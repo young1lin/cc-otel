@@ -46,6 +46,20 @@ introducing another color.
   such as links, selected data, chart meaning, or a necessary focus cue.
 - Green, orange, and red communicate status or meaning; they are not
   decoration.
+- Draw money in gold through `--cost` (`#ffd60a` on dark, `#9a6700` on
+  light), never in the text color: the Cost tab value and context line, the
+  Cost columns, per-request amounts, chart tooltips. Outside money, yellow is
+  still for warnings only. Cache-read tokens are green (`--ok`); the other
+  token parts keep their colors. (Operator call 2026-12-17, reverses
+  ui-shell-redesign D3.)
+- Day heat maps (the Overview page's Activity card and the Data › Calendar
+  grid) are GitHub-style: one square cell per day in seven rows, the accent
+  blue at five rank-banded levels, empty cells in the faint neutral fill, and
+  gold only for Cost. They share one cell builder and one level function, so a
+  day keeps its colour in both. The history navigator under the chart is not
+  a heat map: it stays the neutral line-and-area plot, because the operator wants that
+  block unchanged apart from its resizable window. (Operator call 2026-12-17,
+  revised the same day.)
 - Avoid pure white fills in dark mode and pure black fills in light mode.
 - Avoid gradients unless the visualization itself encodes a meaningful
   proportion already specified by the product rules.
@@ -67,8 +81,10 @@ introducing another color.
 ## Typography and Numbers
 
 - Use the existing Apple-system font stack for interface text.
-- Use `--font-mono` for token counts, currency, durations, timestamps, IDs, and
-  other values that benefit from stable digit widths.
+- Give token counts, currency, durations and timestamps stable digit widths
+  with the interface font and `font-variant-numeric: tabular-nums`. Reserve
+  `--font-mono` for IDs, request IDs, URLs, endpoints and code. (Approved
+  2026-12-17 in `docs/internal/design/ui-shell-redesign.md`, D2.)
 - Prefer regular and semibold weights. Heavy bold text is for the strongest
   KPI or section hierarchy only.
 - Keep labels concise. Use muted text for supporting labels and full text color

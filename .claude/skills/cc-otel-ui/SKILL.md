@@ -1,6 +1,6 @@
 ---
 name: cc-otel-ui
-description: Design, implement, or review CC-OTEL dashboard UI, including searchable selects, multi-select filters, dialogs, upload flows, tables, responsive layouts, and light and dark themes.
+description: Design, implement, or review CC-OTEL dashboard UI, including the dashboard shell (collapsible sidebar, metric tabs, charts over long histories), searchable selects, multi-select filters, dialogs, upload flows, tables, responsive layouts, and light and dark themes.
 ---
 
 # CC-OTEL UI

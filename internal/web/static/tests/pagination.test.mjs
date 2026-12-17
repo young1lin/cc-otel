@@ -112,8 +112,8 @@ test('jumping to the current page is a no-op', () => {
 
 test('Prev/Next still work and are bounded', () => {
     const { container, pageState, reloads } = render(1000, 20, 2);
-    const prev = container.children.find((c) => c.tagName === 'button' && c.textContent === '\u2039 Prev');
-    const next = container.children.find((c) => c.tagName === 'button' && c.textContent === 'Next \u203a');
+    const prev = container.children.find((c) => c.tagName === 'button' && c.textContent === '\u2039');
+    const next = container.children.find((c) => c.tagName === 'button' && c.textContent === '\u203a');
     prev.onclick();
     assert.equal(pageState.page, 1);
     next.onclick(); next.onclick();

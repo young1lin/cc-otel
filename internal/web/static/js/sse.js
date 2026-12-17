@@ -70,10 +70,12 @@ function connectSSE() {
 
 export function setStatus(ok) {
     state.sseConnected = !!ok;
-    const dot   = document.getElementById('status-dot');
+    for (const id of ['status-dot', 'status-dot-m']) {
+        const dot = document.getElementById(id);
+        if (dot) dot.dataset.state = ok ? 'ok' : 'off';
+    }
     const label = document.getElementById('status-label');
-    if (dot) dot.className = 'status-dot ' + (ok ? 'ok' : 'err');
-    if (label) label.textContent = ok ? 'live' : 'offline';
+    if (label) label.textContent = ok ? 'Live' : 'Offline';
 }
 
 function renderStatus(s) {
@@ -107,10 +109,9 @@ async function loadStatus() {
     }
 }
 
-function openStatusModal() {
-    const statusBtn   = document.getElementById('status-btn');
+function openStatusModal(opener) {
     const statusModal = document.getElementById('status-modal');
-    openPopover(statusModal, statusBtn);
+    openPopover(statusModal, opener);
     loadStatus();
     clearInterval(state.statusTimer);
     state.statusTimer = setInterval(loadStatus, 4000);
@@ -124,8 +125,10 @@ function closeStatusModal() {
 }
 
 function bindStatusModal() {
-    const statusBtn   = document.getElementById('status-btn');
-    statusBtn?.addEventListener('click', openStatusModal);
+    for (const id of ['status-btn', 'status-btn-m']) {
+        const btn = document.getElementById(id);
+        btn?.addEventListener('click', () => openStatusModal(btn));
+    }
     document.getElementById('status-close')?.addEventListener('click', closeStatusModal);
 }
 

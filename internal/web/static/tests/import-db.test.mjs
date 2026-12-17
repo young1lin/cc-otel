@@ -38,9 +38,10 @@ test('poll delay is active only for server work', () => {
 
 test('index contains the import entry before pricing and the modal contract', () => {
     const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    // The approved shell mockup lists Pricing above Import in the sidebar's Data group.
     const importAt = html.indexOf('id="database-import-btn"');
     const pricingAt = html.indexOf('id="pricing-btn"');
-    assert.ok(importAt > 0 && importAt < pricingAt);
+    assert.ok(importAt > 0 && pricingAt > 0 && pricingAt < importAt);
     for (const id of [
         'database-import-modal', 'database-import-file',
         'dbi-drop', 'dbi-file-name', 'dbi-progress-fill',

@@ -1,33 +1,42 @@
-// Shared primary-panel navigation. Keeping activation and its data-refresh hook in
-// one place prevents hidden panels from showing stale rows when reopened.
-export function activatePanel(panelName, { onActivate = () => {}, notify = true, doc = document } = {}) {
-    const buttons = [...doc.querySelectorAll('.panel-btn')];
-    const panels = [...doc.querySelectorAll('.panel')];
-    const btn = buttons.find((item) => item.dataset.panel === panelName);
-    const panel = doc.getElementById('panel-' + panelName);
-    if (!btn || !panel) return false;
+// Page-level views (Overview, Sessions, Requests, Clients, Rate). Only one
+// view is in the layout at a time; the sidebar is the only navigation.
+export const VIEW_TITLES = {
+    overview: 'Overview',
+    sessions: 'Sessions',
+    requests: 'Requests',
+    clients: 'Clients',
+    rate: 'Rate',
+};
 
-    buttons.forEach(button => {
-        button.classList.remove('active');
-        button.setAttribute?.('aria-pressed', String(button === btn));
+export function activateView(name, { doc = document, notify = true, onActivate = () => {} } = {}) {
+    const view = doc.querySelector('.view[data-view="' + name + '"]');
+    if (!view) return false;
+    doc.querySelectorAll('.view').forEach((item) => {
+        const on = item === view;
+        item.hidden = !on;
+        item.classList.toggle('is-active', on);
     });
-    panels.forEach((item) => item.classList.remove('active'));
-    btn.classList.add('active');
-    panel.classList.add('active');
-
-    const filterEl = doc.getElementById('request-filter');
-    if (filterEl) filterEl.classList.toggle('visible', panelName === 'requests');
-
-    if (notify) onActivate(panelName);
+    doc.querySelectorAll('.ni[data-view]').forEach((btn) => {
+        if (btn.dataset.view === name) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+    });
+    const title = doc.getElementById('page-title');
+    if (title) title.textContent = VIEW_TITLES[name] || name;
+    doc.getElementById('app')?.setAttribute('data-view', name);
+    if (notify) onActivate(name);
     return true;
 }
 
-export function initPanelTabs({ onActivate = () => {}, doc = document } = {}) {
-    [...doc.querySelectorAll('.panel-btn')].forEach((btn) => {
-        btn.addEventListener('click', () => {
-            // Refresh after the panel becomes visible so charts can measure their
-            // container and tables always fetch data accumulated while hidden.
-            activatePanel(btn.dataset.panel, { onActivate, doc });
-        });
+export function initViews({ doc = document, onActivate = () => {}, onChange = () => {} } = {}) {
+    const go = (name) => {
+        if (!activateView(name, { doc, notify: false, onActivate })) return;
+        onChange(name);
+        onActivate(name);
+    };
+    doc.querySelectorAll('.ni[data-view]').forEach((btn) => {
+        btn.addEventListener('click', () => go(btn.dataset.view));
+    });
+    doc.querySelectorAll('[data-open-view]').forEach((btn) => {
+        btn.addEventListener('click', () => go(btn.dataset.openView));
     });
 }
