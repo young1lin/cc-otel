@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cursorImportView } from '../js/cursor-import.js';
+import { File } from 'node:buffer';
+import { cursorImportForm, cursorImportView } from '../js/cursor-import.js';
+
+test('the streaming CSV parser sees keep_zero before the first file', () => {
+    const files = [new File(['a'], 'a.csv'), new File(['b'], 'b.csv')];
+    const form = cursorImportForm(files, true);
+    assert.deepEqual([...form.keys()], ['keep_zero', 'files', 'files']);
+    assert.equal(form.get('keep_zero'), '1');
+    assert.deepEqual(form.getAll('files').map(f => f.name), ['a.csv', 'b.csv']);
+    assert.deepEqual([...cursorImportForm(files, false).keys()], ['files', 'files']);
+});
 
 test('cursorImportView: idle without files keeps start disabled', () => {
     const v = cursorImportView(null, false, false);
@@ -95,9 +105,38 @@ test('cursorImportView: dry-run preview line formats result and states', () => {
         first_date: '2025-06-18', last_date: '2026-11-07',
         new_models: ['mimo-v2-flash', 'github_bugbot', 'x1', 'x2', 'x3', 'x4', 'x5'],
     }).previewText;
-    assert.match(text, /2 file\(s\) · \+412 new · 1,204 duplicates/);
+    assert.match(text, /^412 new · 1,204 duplicates/);
     assert.match(text, /2025-06-18 → 2026-11-07/);
-    assert.match(text, /new models: mimo-v2-flash, github_bugbot, x1, x2 \+3/);
+    assert.match(text, /New models: mimo-v2-flash, github_bugbot, x1, x2 \+3/);
+});
+
+test('single-day preview and result show rows skipped by the CSV parser', () => {
+    const preview = {
+        first_date: '2026-12-13', last_date: '2026-12-13',
+        total_new: 5, total_duplicates: 2, skipped_zero_rows: 3,
+    };
+    assert.equal(cursorImportView(null, true, false, preview).previewText,
+        '5 new · 2 duplicates · 3 zero-token skipped · 2026-12-13');
+    const job = {
+        finished_at: 123, skipped_zero_rows: 3, identity_violations: 1, invalid_rows: 2,
+        last_result: { skipped_zero_rows: 0, identity_violations: 0, invalid_rows: 0 },
+    };
+    assert.match(cursorImportView(job, false, false).status, /3 zero-token skipped · 1 row anomaly · 2 unparseable/);
+});
+
+test('a fresh CSV preview replaces the previous import status, link and retry action', () => {
+    const job = { finished_at: 12, last_result: { inserted_rows: 7 } };
+    const preview = { pending: true };
+    const next = cursorImportView(job, true, false, preview);
+    assert.equal(next.status, '');
+    assert.equal(next.clientsLink, false);
+    assert.equal(next.previewText, 'Previewing…');
+    const afterError = cursorImportView({ ...job, error: 'invalid file' }, true, false, preview);
+    assert.equal(afterError.startLabel, 'Import Cursor CSV');
+    assert.equal(afterError.status, '');
+    const running = cursorImportView({ running: true }, true, false, preview);
+    assert.equal(running.previewText, '');
+    assert.equal(running.progress.visible, true);
 });
 
 test('cursorImportView: clients link appears only on a clean finished state', () => {

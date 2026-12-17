@@ -1,11 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    fmtNum, fmtUSD, fmtPct, fmtTokens, fmtTime, fmtDateTime,
-    escapeHtml, truncate, formatUserCell,
+    fmtCount, fmtNum, fmtUSD, fmtPct, fmtTokens, fmtTime, fmtDateTime,
+    escapeHtml, metricValueHtml, truncate, formatUserCell,
     toYMD, getTodayYMD, isValidYMD, rangeToFromTo, quantBadge,
 } from '../js/utils.js';
 import { state } from '../js/state.js';
+
+test('only currency values get gold emphasis and formatted content stays escaped', () => {
+    assert.equal(metricValueHtml('cost', '$0.0000'), '<span class="cost-val">$0.0000</span>');
+    assert.equal(metricValueHtml('cost', '<$0.01'), '<span class="cost-val">&lt;$0.01</span>');
+    assert.equal(metricValueHtml('tokens', '2.5K'), '2.5K');
+    assert.equal(metricValueHtml('requests', '<1'), '&lt;1');
+});
+
+test('fmtCount keeps exact counts and agrees with the noun', () => {
+    assert.equal(fmtCount('1', 'row'), '1 row');
+    assert.equal(fmtCount(0, 'duplicate'), '0 duplicates');
+    assert.equal(fmtCount(1800, 'identity', 'identities'), (1800).toLocaleString() + ' identities');
+});
 
 test('fmtNum coerces NaN/null to "0"', () => {
     assert.equal(fmtNum(undefined), '0');

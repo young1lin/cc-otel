@@ -114,3 +114,19 @@ test('clear restores every model and hides the button', () => {
     assert.equal(btn.style.display, 'none');
     assert.deepEqual(chart.options.at(-1).legend.selected, { a: true, b: true });
 });
+
+test('render restores valid focus, drops a missing key and binds reset to the new series', () => {
+    const chart = fakeChart();
+    const { focusApi, btn } = harness('a');
+    const colors = { legendText: '#000' };
+    assert.deepEqual(focusApi.option(['a', 'b'], colors).selected, { a: true, b: false });
+    assert.deepEqual(focusApi.option(['b', 'c'], colors).selected, { b: true, c: true });
+    assert.equal(btn.style.display, 'none');
+    focusApi.bind(chart, ['b', 'c']);
+    chart.click('b');
+    chart.click('c');
+    assert.deepEqual(chart.options.at(-1).legend.selected, { b: false, c: true });
+    btn.onclick();
+    assert.deepEqual(chart.options.at(-1).legend.selected, { b: true, c: true });
+    assert.equal(btn.style.display, 'none');
+});

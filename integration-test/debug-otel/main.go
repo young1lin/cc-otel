@@ -65,7 +65,11 @@ func main() {
 
 // ── Logs service ───────────────────────────────────────────────────────────
 
-type debugLogs struct{ collogspb.UnimplementedLogsServiceServer; count *int64; out *os.File }
+type debugLogs struct {
+	collogspb.UnimplementedLogsServiceServer
+	count *int64
+	out   *os.File
+}
 
 func (s *debugLogs) Export(ctx context.Context, req *collogspb.ExportLogsServiceRequest) (*collogspb.ExportLogsServiceResponse, error) {
 	n := atomic.AddInt64(s.count, 1)
@@ -108,7 +112,11 @@ func (s *debugLogs) Export(ctx context.Context, req *collogspb.ExportLogsService
 
 // ── Metrics service ────────────────────────────────────────────────────────
 
-type debugMetrics struct{ colmetricspb.UnimplementedMetricsServiceServer; count *int64; out *os.File }
+type debugMetrics struct {
+	colmetricspb.UnimplementedMetricsServiceServer
+	count *int64
+	out   *os.File
+}
 
 func (s *debugMetrics) Export(ctx context.Context, req *colmetricspb.ExportMetricsServiceRequest) (*colmetricspb.ExportMetricsServiceResponse, error) {
 	n := atomic.AddInt64(s.count, 1)
@@ -151,7 +159,9 @@ func (s *debugMetrics) Export(ctx context.Context, req *colmetricspb.ExportMetri
 					var dps []map[string]interface{}
 					for _, dp := range hist.DataPoints {
 						sumV := float64(0)
-						if dp.Sum != nil { sumV = *dp.Sum }
+						if dp.Sum != nil {
+							sumV = *dp.Sum
+						}
 						dps = append(dps, map[string]interface{}{"time": dp.TimeUnixNano, "count": dp.Count, "sum": sumV, "attrs": flatAttrs(dp.Attributes)})
 					}
 					rec["data_points"] = dps
@@ -178,7 +188,9 @@ func flatAttrs(attrs []*commontpb.KeyValue) map[string]string {
 }
 
 func anyVal(v *commontpb.AnyValue) string {
-	if v == nil { return "" }
+	if v == nil {
+		return ""
+	}
 	switch val := v.Value.(type) {
 	case *commontpb.AnyValue_StringValue:
 		return val.StringValue

@@ -53,7 +53,7 @@ func TestLoadSeedEntriesIncludesManual(t *testing.T) {
 		"step-3.5-flash":         0.0000001,
 		"glm-5.2":                0.0000014, // Z.AI official $1.4 / $4.4
 		"glm-5.3":                0.0000014, // inferred from 5.2 (no published price)
-		"kimi-k3":                0.000003, // Moonshot official $3 / $15
+		"kimi-k3":                0.000003,  // Moonshot official $3 / $15
 		"kimi-k2.7-code":         0.00000095,
 		"qwen3.8-max":            0.000002, // OpenRouter blend (no first-party)
 		"minimax-m3":             0.0000003,

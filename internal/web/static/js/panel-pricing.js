@@ -40,9 +40,13 @@ export function initPanelPricing({ openPopover, closePopover }) {
     const recomputeBtn = backdrop.querySelector('#pricing-recompute');
     const recomputeLbl = backdrop.querySelector('#pricing-recompute-lbl');
     const pageState = { page: 1, pageSize: 50, total: 0 };
+    const message = backdrop.querySelector('#pricing-message');
+    const countEl = backdrop.querySelector('#pricing-count');
+    const scroll = backdrop.querySelector('.pf-scroll');
     let searchTimer = null;
+    let loadID = 0;
 
-    const activeSource = () => sourceBar?.querySelector('button.active')?.dataset.src || 'all';
+    const activeSource = () => sourceBar?.querySelector('[aria-pressed="true"]')?.dataset.src || 'all';
 
     const open = () => {
         openPopover(backdrop, btn);
@@ -52,22 +56,27 @@ export function initPanelPricing({ openPopover, closePopover }) {
 
     btn.addEventListener('click', open);
     closeBtn?.addEventListener('click', () => closePopover(backdrop));
-    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closePopover(backdrop); });
+    document.getElementById('pricing-done')?.addEventListener('click', () => closePopover(backdrop));
 
     search?.addEventListener('input', () => {
         clearTimeout(searchTimer);
+        loadID++;
+        addBtn.disabled = true;
         searchTimer = setTimeout(() => load(1), 250);
     });
     sourceBar?.addEventListener('click', (ev) => {
         const b = ev.target.closest('button[data-src]');
         if (!b) return;
-        sourceBar.querySelectorAll('button').forEach(x => x.classList.remove('active'));
-        b.classList.add('active');
+        sourceBar.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         load(1);
     });
 
     addBtn?.addEventListener('click', () => {
-        tbody.prepend(renderRow({ model: '', input: '', output: '', cache_read: '', cache_create: '', aliases: '', source: 'manual', isNew: true }, true));
+        message.hidden = true;
+        const row = renderRow({ model: '', isNew: true }, true);
+        tbody.prepend(row);
+        scroll.scrollTop = 0;
+        row.querySelector('input').focus();
     });
 
     recomputeBtn?.addEventListener('click', async () => {
@@ -82,25 +91,38 @@ export function initPanelPricing({ openPopover, closePopover }) {
     });
 
     async function load(page) {
+        clearTimeout(searchTimer);
+        const id = ++loadID;
         pageState.page = page;
+        addBtn.disabled = true;
+        message.hidden = false;
+        message.textContent = 'Loading prices…';
+        scroll.setAttribute('aria-busy', 'true');
+        countEl.textContent = '—';
+        tbody.replaceChildren();
         try {
             const src = activeSource();
             const { entries, total } = await loadPricingPage({
                 q: search?.value || '', source: src === 'all' ? '' : src,
                 page, pageSize: pageState.pageSize,
             });
+            if (id !== loadID) return;
             pageState.total = total;
-            tbody.innerHTML = '';
-            if (!entries.length) {
-                tbody.innerHTML = `<tr><td colspan="8" class="pf-upd" style="text-align:center">No models</td></tr>`;
-            } else {
-                for (const e of entries) tbody.append(renderRow(e, false));
-            }
-            const countEl = backdrop.querySelector('#pricing-count');
-            if (countEl) countEl.textContent = `${total}`;
+            message.textContent = entries.length ? '' : 'No models match these filters.';
+            for (const e of entries) tbody.append(renderRow(e, false));
+            countEl.textContent = `${total} ${total === 1 ? 'model' : 'models'}`;
             renderPagination('pricing-pagination', pageState, () => load(pageState.page));
         } catch (e) {
-            toast('Load failed: ' + e.message);
+            if (id !== loadID) return;
+            message.textContent = 'Could not load prices. ' + e.message;
+            backdrop.querySelector('#pricing-pagination').replaceChildren();
+        } finally {
+            if (id === loadID) {
+                scroll.scrollTop = 0;
+                backdrop.querySelector('.modal-body').scrollTop = 0;
+                scroll.removeAttribute('aria-busy');
+                addBtn.disabled = false;
+            }
         }
     }
 
@@ -113,10 +135,28 @@ export function initPanelPricing({ openPopover, closePopover }) {
         return tr;
     }
 
+    const headers = backdrop.querySelectorAll('.pf-table th');
     function cells(e, editable) {
+        const row = priceCells(e, editable);
+        for (let col = 1; col <= 4; col++) row[col].dataset.label = headers[col].textContent;
+        return row;
+    }
+
+    // The Updated column is a two-line stamp: the date, then the muted time. The
+    // full timestamp stays in the title for hover and assistive technology.
+    function stampCell(updatedAt) {
+        if (!updatedAt) return '<span class="pf-upd">—</span>';
+        const full = fmtTime(updatedAt);
+        const sp = full.indexOf(' ');
+        if (sp < 0) return `<span class="pf-upd">${full}</span>`;
+        return `<span class="pf-upd" title="${full}"><span>${full.slice(0, sp)}</span><span class="pf-upd-t">${full.slice(sp + 1)}</span></span>`;
+    }
+
+    function priceCells(e, editable) {
         const isClaude = String(e.model || '').toLowerCase().startsWith('claude-');
-        const fld = (name, val, wide = false) =>
-            `<input class="pf-input${wide ? ' wide' : ''}" data-k="${name}" value="${escapeHtml(String(val ?? ''))}"${name === 'aliases' ? ' placeholder="Aliases (comma-separated)"' : ''}${name === 'model' && !e.isNew ? ' readonly' : ''}>`;
+        const labels = { model: 'Model', input: 'Input', output: 'Output', cache_read: 'Cache read', cache_create: 'Cache create' };
+        const fld = (name, val) =>
+            `<input class="pf-input" aria-label="${labels[name]}" data-k="${name}" value="${escapeHtml(String(val ?? ''))}"${name === 'model' && !e.isNew ? ' readonly' : ''}>`;
         const numCell = (v) => el('td', (v == null || v === 0)
             ? '<span class="pf-num dim">—</span>'
             : `<span class="pf-num">${num(v)}</span>`);
@@ -150,11 +190,11 @@ export function initPanelPricing({ openPopover, closePopover }) {
         }
         if (!editable) {
             return [
-                el('td', `<span class="pf-model">${escapeHtml(e.model)}</span>${e.overridden_by_yaml ? '<span style="margin-left:5px;color:var(--orange);font-size:10px" title="Shadowed by YAML pricing:">⚙</span>' : ''}${variantsBtn(e)}`),
+                el('td', `<span class="pf-model">${escapeHtml(e.model)}</span>${e.overridden_by_yaml ? '<span class="pf-override" title="Overridden by YAML">YAML override</span>' : ''}${variantsBtn(e)}`),
                 numCell(e.input), numCell(e.output), numCell(e.cache_read), numCell(e.cache_create),
                 el('td', srcBadge()),
-                el('td', e.updated_at ? `<span class="pf-upd">${fmtTime(e.updated_at)}</span>` : '<span class="pf-upd">—</span>'),
-                el('td', `<div class="pf-act"><button title="Edit" data-act="edit">${IC.pencil}</button><button title="Fill from OpenRouter" data-act="suggest">${IC.sparkles}</button><button title="Open in OpenRouter" data-act="or">${IC.external}</button><button class="del" title="Delete" data-act="del">${IC.trash}</button></div>`),
+                el('td', stampCell(e.updated_at)),
+                el('td', `<div class="pf-act"><button type="button" title="Edit" data-act="edit">${IC.pencil}</button><button type="button" title="Fill from OpenRouter" data-act="suggest">${IC.sparkles}</button><button type="button" title="Open in OpenRouter" data-act="or">${IC.external}</button><button type="button" class="del" title="Delete" data-act="del">${IC.trash}</button></div>`),
             ];
         }
         return [
@@ -167,7 +207,7 @@ export function initPanelPricing({ openPopover, closePopover }) {
             el('td', fld('cache_read', e.cache_read)), el('td', fld('cache_create', e.cache_create)),
             el('td', `<span class="pf-badge pf-edit-src manual" title="Manual = hand-typed · OpenRouter = accepted from the picker">Manual</span>`),
             el('td', '<span class="pf-stamp">Editing</span>'),
-            el('td', `<button class="pf-ghost" title="Fill from OpenRouter" data-act="suggest">${IC.sparkles}</button> <button class="pf-save" data-act="save">Save</button> <button class="pf-cancel" data-act="cancel">✕</button>`),
+            el('td', `<div class="pf-act"><button type="button" title="Fill from OpenRouter" data-act="suggest">${IC.sparkles}</button><button type="button" class="modal-primary" data-act="save">Save</button><button type="button" title="Cancel edit" data-act="cancel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button></div>`),
         ];
     }
 
@@ -186,9 +226,17 @@ export function initPanelPricing({ openPopover, closePopover }) {
         else if (act === 'toggle') { toggleVariants(tr); }
         else if (act === 'pick') { openProviderPicker(tr); }
         else if (act === 'pickrow') { pickProvider(tr, Number(btn.dataset.pidx)); }
-        else if (act === 'cancel') { model ? renderInto(tr, model, false) : tr.remove(); }
+        else if (act === 'cancel') {
+            if (model) await renderInto(tr, model, false);
+            else {
+                if (tr.nextElementSibling?.classList.contains('pf-pickrow')) tr.nextElementSibling.remove();
+                tr.remove();
+                message.hidden = !!tbody.children.length;
+                addBtn.focus();
+            }
+        }
         else if (act === 'save') { await save(tr); }
-        else if (act === 'del') { await del(model, tr); }
+        else if (act === 'del') { del(model); }
         else if (act === 'suggest') { await suggest(tr); }
         else if (act === 'or') {
             const model0 = tr?.dataset?.model || tr?.querySelector('[data-k="model"]')?.value || '';
@@ -212,7 +260,8 @@ export function initPanelPricing({ openPopover, closePopover }) {
             }
             tr.replaceChildren(...cells(e, editable));
             if (editable) wireEditSource(tr, e.source);
-        } catch { /* keep */ }
+            tr.querySelector(editable ? '[data-k="input"]' : '[data-act="edit"]')?.focus();
+        } catch (e) { toast('Could not load model. ' + e.message); }
     }
 
     // wireEditSource tracks whether the row's prices are OpenRouter-sourced:
@@ -247,10 +296,19 @@ export function initPanelPricing({ openPopover, closePopover }) {
         catch (e) { toast('Save failed: ' + e.message); }
     }
 
-    async function del(model, tr) {
-        if (!confirm(`Delete the price for ${model}?`)) return;
-        try { await deletePricing(model); tr.remove(); toast(`Deleted ${model}`); }
-        catch (e) { toast('Delete failed: ' + e.message); }
+    function del(model) {
+        const dialog = document.getElementById('pricing-delete');
+        document.getElementById('pricing-delete-model').textContent = model;
+        dialog.returnValue = 'cancel';
+        dialog.onclose = async () => {
+            if (dialog.returnValue !== 'delete') return;
+            try {
+                await deletePricing(model);
+                toast(`Deleted ${model}`);
+                await load(pageState.page);
+            } catch (e) { toast('Delete failed: ' + e.message); }
+        };
+        dialog.showModal();
     }
 
     async function suggest(tr) {
@@ -266,6 +324,7 @@ export function initPanelPricing({ openPopover, closePopover }) {
         try {
             const s = await suggestPricing(model);
             if (!s.matched) { toast('No match on OpenRouter'); return; }
+            if (tr.nextElementSibling?.classList.contains('pf-pickrow')) tr.nextElementSibling.remove();
             tr.dataset.orId = s.model;
             tr._providers = Array.isArray(s.providers) && s.providers.length ? s.providers : null;
             tr._providersTotal = s.providers_total || 0;
@@ -296,9 +355,7 @@ export function initPanelPricing({ openPopover, closePopover }) {
         const badges = [];
         if (provs.some(p => p.discount > 0)) badges.push('<span class="pf-dbadge">promo</span>');
         if (provs.some(p => quantBadge(p.quant) === 'quantized')) badges.push('<span class="pf-qbadge">quant</span>');
-        stamp.className = 'pf-stamp pf-pick';
-        stamp.dataset.act = 'pick';
-        stamp.innerHTML = `${tr._providersTotal} providers ${badges.join(' ')} · Choose`;
+        stamp.innerHTML = `<button type="button" class="pf-pick" data-act="pick" aria-expanded="false">${tr._providersTotal} providers ${badges.join(' ')} · Choose</button>`;
     }
 
     // openProviderPicker toggles a grouped mini-table of EVERY provider for the
@@ -307,7 +364,9 @@ export function initPanelPricing({ openPopover, closePopover }) {
     function openProviderPicker(tr) {
         if (!tr._providers || !tr._providers.length) return;
         const existing = tr.nextElementSibling;
-        if (existing && existing.classList.contains('pf-pickrow')) { existing.remove(); return; }
+        const open = existing?.classList.contains('pf-pickrow');
+        tr.querySelector('.pf-pick').setAttribute('aria-expanded', String(!open));
+        if (open) { existing.remove(); return; }
         const rows = tr._providers.map((p, i) => {
             const tag = p.official
                 ? '<span class="pf-off">Official</span>'
@@ -316,14 +375,14 @@ export function initPanelPricing({ openPopover, closePopover }) {
                     : quantBadge(p.quant) === 'quantized'
                         ? `<span class="pf-quant">${escapeHtml(p.quant)}</span>`
                         : '';
-            return `<div class="pf-pr${p.official ? ' is-off' : ''}" data-act="pickrow" data-pidx="${i}">
+            return `<button type="button" class="pf-pr${p.official ? ' is-off' : ''}" data-act="pickrow" data-pidx="${i}">
                 <span class="pf-pc-name">${escapeHtml(p.provider)}</span>
                 <span class="pf-pc num">${num(p.input)}</span>
                 <span class="pf-pc num">${num(p.output)}</span>
                 <span class="pf-pc num">${p.cache_read ? num(p.cache_read) : '—'}</span>
                 <span class="pf-pc num">${p.cache_creation ? num(p.cache_creation) : '—'}</span>
                 <span class="pf-pc-tag">${tag}</span>
-            </div>`;
+            </button>`;
         }).join('');
         const wrap = document.createElement('tr');
         wrap.className = 'pf-pickrow';
@@ -351,6 +410,8 @@ export function initPanelPricing({ openPopover, closePopover }) {
         paintEditSource(tr);
         const pickrow = tr.nextElementSibling;
         if (pickrow?.classList.contains('pf-pickrow')) pickrow.remove();
+        tr.querySelector('.pf-pick').setAttribute('aria-expanded', 'false');
+        tr.querySelector('.pf-pick').focus();
         toast(`Filled ${p.provider}: ${num(p.input)} / ${num(p.output)}`);
     }
 
@@ -385,14 +446,16 @@ export function initPanelPricing({ openPopover, closePopover }) {
         recomputeBtn.disabled = !!s.running;
         recomputeLbl.textContent = s.running
             ? `Recomputing ${s.scanned}/${s.total || '…'}…`
-            : (s.last_result ? `Last run: ${s.last_result.updated} rows` : '');
+            // Idle: the footer hint next to the label already says what a run does.
+            : (s.last_result ? `Last run updated ${s.last_result.updated} rows.` : '');
     }
 
     function toast(msg) {
         const t = backdrop.querySelector('#pricing-toast');
         if (!t) return;
-        t.textContent = msg; t.style.opacity = '1';
-        clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = '0', 2500);
+        t.textContent = msg;
+        clearTimeout(t._h);
+        t._h = setTimeout(() => { t.textContent = ''; }, 3500);
     }
 }
 
@@ -404,7 +467,7 @@ function num(v) { return v == null || v === 0 ? '—' : (Math.round(v * 1e6) / 1
 // provider-prefixed entries hidden under it.
 function variantsBtn(e) {
     const n = Array.isArray(e.variants) ? e.variants.length : 0;
-    return n ? `<button class="pf-toggle" data-act="toggle" title="Show ${n} provider variant(s)">▸</button><span class="pf-vcount">${n}</span>` : '';
+    return n ? `<button type="button" class="pf-toggle" data-act="toggle" aria-expanded="false" aria-label="${n} provider variants">${n}</button>` : '';
 }
 
 // toggleVariants expands/collapses the provider variants stored on the row.
@@ -412,7 +475,7 @@ function toggleVariants(tr) {
     if (!tr._variants) return;
     const open = tr.classList.toggle('pf-open');
     const chev = tr.querySelector('.pf-toggle');
-    if (chev) chev.textContent = open ? '▾' : '▸';
+    if (chev) chev.setAttribute('aria-expanded', String(open));
     // remove existing variant rows immediately following this one
     let sib = tr.nextElementSibling;
     while (sib && sib.classList.contains('pf-variant')) { const nx = sib.nextElementSibling; sib.remove(); sib = nx; }

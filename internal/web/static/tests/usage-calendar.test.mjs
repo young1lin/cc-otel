@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     buildCalendarGrid,
+    buildCalendarStrip,
     calendarLayoutMode,
     calendarIntensityLevel,
+    activityLayoutMode,
+    activitySummary,
     calendarMetricValue,
     calendarMonthLabels,
+    calendarRangeRows,
+    calendarCellTitle,
     formatCalendarHeadline,
-} from '../js/insights.js';
+} from '../js/usage-calendar.js';
 
 test('calendarMetricValue reads tokens, cost, and request fields safely', () => {
     const row = {
@@ -57,6 +62,14 @@ test('buildCalendarGrid aligns dates by weekday and inserts leading padding', ()
     assert.equal(sunday.col, 1);
 });
 
+test('buildCalendarStrip lays the same window out as one row', () => {
+    const strip = buildCalendarStrip([{ date: '2026-12-17', total_tokens: 3 }], '2026-12-16', '2026-12-17');
+    assert.deepEqual(strip.map(c => [c.date, c.row, c.col, Boolean(c.data)]), [
+        ['2026-12-16', 0, 0, false],
+        ['2026-12-17', 0, 1, true],
+    ]);
+});
+
 test('calendarLayoutMode separates strip, short, medium, and long fixed windows', () => {
     assert.equal(calendarLayoutMode(2, 7), 'strip');
     assert.equal(calendarLayoutMode(2, 10), 'strip');
@@ -70,9 +83,7 @@ test('calendarLayoutMode separates strip, short, medium, and long fixed windows'
     assert.equal(calendarLayoutMode(9, 70, 'month'), 'medium');
 });
 
-test('All Time always uses the compact left-aligned layout regardless of history span', () => {
-    // Production shape 2026-08-28 → 2026-11-04 is 69 days / 11 weeks and used
-    // to fall into 'medium': big centered cells plus a horizontal scrollbar.
+test('All time always uses the compact left-aligned layout regardless of history span', () => {
     assert.equal(calendarLayoutMode(11, 69, 'all'), 'long');
     assert.equal(calendarLayoutMode(2, 7, 'all'), 'long');
     assert.equal(calendarLayoutMode(5, 30, 'all'), 'long');
@@ -92,20 +103,15 @@ test('calendarMonthLabels marks the first visible month and month changes', () =
 });
 
 test('calendarMonthLabels drops labels that would overlap in compact grids', () => {
-    // History starting 2026-08-28 (Fri): the grid pads back to Sun 08-23, so
-    // 'Aug' sits at col 0 and 'Sep' begins at col 1 — one track apart. At 13px
-    // (long) or 22px (medium) tracks the two 3-char labels overlap.
     const monthEnd = buildCalendarGrid([], '2026-08-28', '2026-09-30');
     assert.deepEqual(calendarMonthLabels(monthEnd.cells), [
         { col: 0, label: 'Aug' },
     ]);
-    // Wide 'short' tracks (30px) fit adjacent labels: minColGap=1 keeps them.
     assert.deepEqual(calendarMonthLabels(monthEnd.cells, 1), [
         { col: 0, label: 'Aug' },
         { col: 1, label: 'Sep' },
     ]);
 
-    // Production shape: later months stay ≥ 2 tracks apart and survive.
     const prodShape = buildCalendarGrid([], '2026-08-28', '2026-11-04');
     assert.deepEqual(calendarMonthLabels(prodShape.cells), [
         { col: 0, label: 'Aug' },
@@ -119,4 +125,47 @@ test('formatCalendarHeadline labels the calendar value as an average', () => {
         formatCalendarHeadline('tokens', 16055432, 8, '2026-04-12', '2026-05-11'),
         'Usage Calendar · avg/day 16.1M tokens · active days 8 · 2026-04-12 → 2026-05-11',
     );
+});
+
+test('calendarRangeRows keeps and sorts the rows inside the window', () => {
+    const rows = [{ date: '2026-12-17' }, { date: '2026-12-15' }, { date: '2026-12-01' }, { date: '2026-12-20' }];
+    assert.deepEqual(calendarRangeRows(rows, '2026-12-14', '2026-12-17').map(r => r.date), ['2026-12-15', '2026-12-17']);
+    assert.deepEqual(calendarRangeRows(null, '2026-12-14', '2026-12-17'), []);
+});
+
+test('calendarCellTitle lists every metric plus the top model, empty days included', () => {
+    const title = calendarCellTitle(
+        { total_tokens: 1500000, cost_usd: 2.5, request_count: 12, top_model: 'glm-5.3' },
+        '2026-12-17',
+    );
+    assert.equal(title, '2026-12-17' + String.fromCharCode(10) + 'Tokens 1.5M' + String.fromCharCode(10) + 'Cost $2.5000' + String.fromCharCode(10) + 'Requests 12' + String.fromCharCode(10) + 'Top glm-5.3');
+    assert.ok(calendarCellTitle(null, '2026-12-17').endsWith('Top —'));
+});
+
+test('intensity bands follow rank like GitHub, not magnitude', () => {
+    const values = [10, 20, 30, 40, 50];
+    assert.deepEqual(values.map(v => calendarIntensityLevel(v, values)), [1, 2, 3, 4, 5], 'five active days spread over the five bands');
+    assert.equal(calendarIntensityLevel(1000, values), 5, 'above the busiest day is still the top band');
+    assert.deepEqual([10, 10, 20, 30].map(v => calendarIntensityLevel(v, [10, 10, 20, 30])), [3, 3, 4, 5], 'equal days share a band');
+    assert.equal(calendarIntensityLevel(5, [50, 5000, 500000]), 1, 'a heavy tail does not wash the light days out');
+});
+
+test('the Activity card lays out ten days or fewer as a strip', () => {
+    assert.equal(activityLayoutMode(1), 'strip');
+    assert.equal(activityLayoutMode(10), 'strip');
+    assert.equal(activityLayoutMode(11), 'grid');
+    assert.equal(activityLayoutMode(0), 'grid');
+    assert.equal(activityLayoutMode(NaN), 'grid');
+});
+
+test('activity summary totals the days in range per metric', () => {
+    const rows = [
+        { date: '2026-12-01', total_tokens: 300, cost_usd: 1, request_count: 2 },
+        { date: '2026-12-02', total_tokens: 0 },
+        { date: '2026-12-03', total_tokens: 900, cost_usd: 5, request_count: 1 },
+    ];
+    assert.deepEqual(activitySummary('tokens', rows, 5), { activeDays: 2, spanDays: 5, avg: 600, busiest: { date: '2026-12-03', value: 900 } });
+    assert.equal(activitySummary('cost', rows, 5).busiest.value, 5);
+    assert.equal(activitySummary('requests', rows, 5).avg, 1.5);
+    assert.deepEqual(activitySummary('tokens', [], 3), { activeDays: 0, spanDays: 3, avg: 0, busiest: { date: '', value: 0 } });
 });

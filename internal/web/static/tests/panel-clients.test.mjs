@@ -23,6 +23,8 @@ function installClientsDOM() {
     }
 
     const tbody = {
+        dataset: {},
+        get firstElementChild() { return domRows[0] || null; },
         _innerHTML: '',
         get innerHTML() { return this._innerHTML; },
         set innerHTML(v) { this._innerHTML = v; },
@@ -36,6 +38,8 @@ function installClientsDOM() {
         const row = {
             tagName: 'tr', className: 'client-row',
             dataset: { serviceName: name },
+            cells: [{}, { innerHTML: '' }],
+            get nextElementSibling() { return domRows[domRows.indexOf(this) + 1] || null; },
             classList: {
                 _s: new Set(['client-row']),
                 toggle(c, on) { if (on) this._s.add(c); else this._s.delete(c); },
@@ -51,6 +55,8 @@ function installClientsDOM() {
     const makeDetail = (name) => ({
         tagName: 'tr', className: 'client-detail-row',
         dataset: { detailFor: name },
+        get nextElementSibling() { return domRows[domRows.indexOf(this) + 1] || null; },
+        querySelector() { return null; },
         _html: '',
         get innerHTML() { return this._html; },
         set innerHTML(v) { this._html = v; },
@@ -175,34 +181,51 @@ test('click expands per-model drill-down, click again collapses', async () => {
     }
 });
 
-test('loadClients re-render keeps expanded rows alive with fresh numbers', async () => {
+test('live updates retain the toggle and visible detail until fresh models arrive', async () => {
     const oldDocument = global.document;
     const oldFetch = global.fetch;
     try {
         const dom = installClientsDOM();
         state.currentRange = 'all';
         let modelsFetches = 0;
+        let finishModels;
         global.fetch = async (url) => {
-            const u = String(url);
-            if (u.startsWith('/api/clients/models')) { modelsFetches++; return jsonResponse(MODELS_PAYLOAD); }
-            return jsonResponse(CLIENTS_PAYLOAD);
+            if (String(url).startsWith('/api/clients/models')) {
+                if (++modelsFetches === 1) return jsonResponse(MODELS_PAYLOAD);
+                return new Promise(resolve => { finishModels = resolve; });
+            }
+            return jsonResponse({ data: [CLIENTS_PAYLOAD.data[0]] });
         };
         const row = dom.makeRow('claude-code');
-        dom.domRows.push(row);
-        dom.patchCreateElement(() => dom.makeDetail('claude-code'));
+        dom.patchCreateElement(tag => {
+            if (tag === 'tr') return dom.makeDetail('claude-code');
+            const fresh = dom.makeRow('claude-code');
+            fresh.cells[1].innerHTML = '10';
+            return { rows: [fresh] };
+        });
         initPanelClients();
-
-        dom.listeners.click({ target: { closest: (sel) => (sel === 'tr.client-row' ? row : null) } });
-        await flush();
-        assert.equal(modelsFetches, 1);
-
-        // An SSE push re-renders the whole tbody. The simulated DOM keeps the
-        // (re-parsed) row; expansion must survive and re-fetch.
         await loadClients();
+        dom.domRows.push(row);
+        const click = () => dom.listeners.click({ target: { closest: () => row } });
+        click();
+        await flush();
+        const detail = dom.domRows[1];
+        let done = false;
+        const refresh = loadClients().then(() => { done = true; });
         await flush();
         assert.equal(modelsFetches, 2);
+        assert.equal(done, false, 'the refresh guard should wait for model rows');
+        assert.equal(dom.domRows[0], row);
+        assert.equal(row.cells[1].innerHTML, '10');
         assert.equal(row._btn.attrs['aria-expanded'], 'true');
-        assert.ok(dom.domRows.some((el) => el.className === 'client-detail-row'));
+        assert.equal(dom.domRows[1], detail);
+        assert.match(detail.innerHTML, /glm-5/);
+        assert.doesNotMatch(detail.innerHTML, /Loading/);
+        finishModels(jsonResponse({ data: [MODELS_PAYLOAD.data[0]] }));
+        await refresh;
+        assert.equal(dom.domRows[1], detail);
+        assert.doesNotMatch(detail.innerHTML, /glm-5/);
+        click();
     } finally {
         global.document = oldDocument;
         global.fetch = oldFetch;

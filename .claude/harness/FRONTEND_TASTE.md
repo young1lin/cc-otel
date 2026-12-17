@@ -4,6 +4,10 @@ This file is the authoritative visual taste guide for the CC-OTEL frontend.
 Read it completely before designing, implementing, changing, or reviewing any
 frontend work.
 
+For implementation and review, use the [CC-OTEL UI skill](../../.agents/skills/cc-otel-ui/SKILL.md)
+to translate this guide into component sizes, state transitions, working examples
+and visual checks. Adapt the examples to the task.
+
 ## Product Character
 
 CC-OTEL should feel like a focused macOS system utility: calm, compact,
@@ -42,6 +46,20 @@ introducing another color.
   such as links, selected data, chart meaning, or a necessary focus cue.
 - Green, orange, and red communicate status or meaning; they are not
   decoration.
+- Draw money in gold through `--cost` (`#ffd60a` on dark, `#9a6700` on
+  light), never in the text color: the Cost tab value and context line, the
+  Cost columns, per-request amounts, chart tooltips. Outside money, yellow is
+  still for warnings only. Cache-read tokens are green (`--ok`); the other
+  token parts keep their colors. (Operator call 2026-12-17, reverses
+  ui-shell-redesign D3.)
+- Day heat maps (the Overview page's Activity card and the Data › Calendar
+  grid) are GitHub-style: one square cell per day in seven rows, the accent
+  blue at five rank-banded levels, empty cells in the faint neutral fill, and
+  gold only for Cost. They share one cell builder and one level function, so a
+  day keeps its colour in both. The history navigator under the chart is not
+  a heat map: it stays the neutral line-and-area plot, because the operator wants that
+  block unchanged apart from its resizable window. (Operator call 2026-12-17,
+  revised the same day.)
 - Avoid pure white fills in dark mode and pure black fills in light mode.
 - Avoid gradients unless the visualization itself encodes a meaningful
   proportion already specified by the product rules.
@@ -63,8 +81,10 @@ introducing another color.
 ## Typography and Numbers
 
 - Use the existing Apple-system font stack for interface text.
-- Use `--font-mono` for token counts, currency, durations, timestamps, IDs, and
-  other values that benefit from stable digit widths.
+- Give token counts, currency, durations and timestamps stable digit widths
+  with the interface font and `font-variant-numeric: tabular-nums`. Reserve
+  `--font-mono` for IDs, request IDs, URLs, endpoints and code. (Approved
+  2026-12-17 in `docs/internal/design/ui-shell-redesign.md`, D2.)
 - Prefer regular and semibold weights. Heavy bold text is for the strongest
   KPI or section hierarchy only.
 - Keep labels concise. Use muted text for supporting labels and full text color
@@ -115,9 +135,34 @@ All controls should look native to CC-OTEL, not native to the browser.
 ### Inputs and menus
 
 - Style inputs and closed selects to match surrounding surfaces.
-- If an operating-system popup cannot match the interface and the mismatch is
-  prominent, use an accessible custom popover as already done for Token Rate.
 - Menus use compact rows, clear selected state, and one restrained shadow.
+
+### Searchable selects and multi-select filters
+
+Use the Request Log model filter as the visual reference. See the
+[select specification](../../.agents/skills/cc-otel-ui/references/ui-spec.md#select-menus)
+and [interactive examples](../../.agents/skills/cc-otel-ui/assets/select.html).
+
+- **One visible field.** Typing replaces the current label in the same slot.
+  Keep the height, width, baseline and chevron fixed. Never stack a second
+  search box above or below the selected value.
+- Model and client lists with more than seven entries open with inline search.
+  Short lists and time buckets open directly. Keep the options in a scrollable
+  list with up to eight full rows. Anchor the field as results change.
+- Match both edges of the list to the searchable field. Use zero gap, square
+  corners at the join, one hairline divider and rounded outer corners.
+  Mirror the join when opening upward. Narrow fields can use a wider list
+  to keep long names legible within the viewport.
+- Use a neutral highlight for keyboard or pointer navigation and a trailing
+  checkmark for every selected row. Model dots follow the chart palette.
+  Selection stays legible without color.
+- Preserve the filter contract. Single-select commits one value and closes.
+  When multiple values are supported, toggle membership and keep the list
+  open. Show the unfiltered label, one name or a count in the closed field.
+  Keep the toolbar one line high. An “All” reset clears the filter.
+- Search only changes the visible options. Preserve choices across queries
+  and live updates. Escape closes the list first and restores focus. Verify
+  keyboard selection, empty results, both themes and narrow viewports.
 
 ## Icons
 

@@ -23,7 +23,7 @@ function installDOM() {
     global.document = {
         getElementById(id) { return byId.get(id) || null; },
         createElement() {
-            return { textContent: '', disabled: false, onclick: null, append() {} };
+            return { textContent: '', disabled: false, onclick: null, append() {}, setAttribute() {}, addEventListener() {} };
         },
     };
     return tbody;

@@ -11,6 +11,7 @@ repo's own history (five 25-agent review rounds, a production rollout, and one p
 |---|---|---|
 | `design/` | Requirement triage -> fact check -> options -> spec file -> user approval gate (no code before approval) | design, spec, 方案, triage |
 | `implement/` | Execute an approved spec task-by-task under `CONVENTIONS.md` guards; writes the impl record | implement, 按方案做, build it |
+| [`cc-otel-ui/`](cc-otel-ui/SKILL.md) | Dashboard UI specification, visual examples, runnable components and verification | UI, dialog, searchable select, multi-select, layout, theme, visual polish |
 | `document/` | Bilingual doc parity gates (README/CHANGELOG zh<->en), CLAUDE.md memory backfill, skills sync | document, docs, 文档 |
 | `pre-commit/` | Outgoing-diff gates (scope, privacy scan, build, tests) then executes the commit itself | commit, 提交, push |
 | `code-review/` | Mechanical checks + repo-specific defect patterns + hotspots | review, 评审, code review |

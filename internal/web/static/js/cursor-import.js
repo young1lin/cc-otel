@@ -6,6 +6,8 @@
 // overlapping month exports or duplicate downloads only adds what is missing.
 
 import { loadCursorImportStatus, startCursorImport, dryRunCursorImport } from './api.js';
+import { formatImportBytes } from './import-db.js';
+import { fmtCount } from './utils.js';
 
 let pollTimer = null;
 let lastFinishedAt = 0;
@@ -15,16 +17,26 @@ let chosenFiles = [];
 
 const fmt = (n) => Number(n || 0).toLocaleString();
 
+export function cursorImportForm(files, keepZero) {
+    const data = new FormData();
+    // The server parses each file as it arrives in the multipart stream.
+    if (keepZero) data.append('keep_zero', '1');
+    for (const file of files) data.append('files', file, file.name);
+    return data;
+}
+
 // Dry-run preview line. preview: null | {pending:true} | {error:true} | result.
 function previewText(preview) {
     if (!preview || preview.error) return '';
     if (preview.pending) return 'Previewing…';
     if (preview.none_importable) return 'No importable rows in these files';
     const models = preview.new_models || [];
-    return fmt(preview.files && preview.files.length || 0) + ' file(s) · +'
-        + fmt(preview.total_new) + ' new · ' + fmt(preview.total_duplicates) + ' duplicates'
-        + (preview.first_date ? ' · ' + preview.first_date + ' → ' + preview.last_date : '')
-        + (models.length ? ' · new models: ' + models.slice(0, 4).join(', ')
+    const range = preview.last_date && preview.last_date !== preview.first_date
+        ? preview.first_date + ' → ' + preview.last_date : preview.first_date;
+    return fmt(preview.total_new) + ' new · ' + fmtCount(preview.total_duplicates, 'duplicate')
+        + (preview.skipped_zero_rows ? ' · ' + fmt(preview.skipped_zero_rows) + ' zero-token skipped' : '')
+        + (range ? ' · ' + range : '')
+        + (models.length ? '\nNew models: ' + models.slice(0, 4).join(', ')
             + (models.length > 4 ? ' +' + (models.length - 4) : '') : '');
 }
 
@@ -34,7 +46,9 @@ function previewText(preview) {
 // and the optional dry-run preview result. Exported for tests.
 export function cursorImportView(job, hasFiles, otherWriterBusy, preview) {
     const running = !!(job && job.running);
-    const failed = !running && !!job && !!job.error;
+    // A new selection replaces the previous job's result and retry action.
+    const reviewing = hasFiles && !!preview && !running;
+    const failed = !running && !reviewing && !!job && !!job.error;
     const result = job && job.last_result;
     let status = '';
     if (running) {
@@ -43,12 +57,16 @@ export function cursorImportView(job, hasFiles, otherWriterBusy, preview) {
         status = 'Importing…';
     } else if (failed) {
         status = 'Import failed: ' + job.error;
-    } else if (result && job.finished_at) {
-        status = 'Done: ' + fmt(result.inserted_rows) + ' rows added · '
-            + fmt(result.duplicate_rows) + ' duplicates skipped'
-            + (result.skipped_zero_rows ? ' · ' + fmt(result.skipped_zero_rows) + ' zero-token skipped' : '')
-            + (result.identity_violations ? ' · ' + fmt(result.identity_violations) + ' row anomalies' : '')
-            + (result.invalid_rows ? ' · ' + fmt(result.invalid_rows) + ' unparseable' : '')
+    } else if (!reviewing && result && job.finished_at) {
+        // Parsing counts live on the job, before the writer builds last_result.
+        const skipped = job.skipped_zero_rows ?? result.skipped_zero_rows;
+        const anomalies = job.identity_violations ?? result.identity_violations;
+        const invalid = job.invalid_rows ?? result.invalid_rows;
+        status = 'Done: ' + fmtCount(result.inserted_rows, 'row') + ' added · '
+            + fmtCount(result.duplicate_rows, 'duplicate') + ' skipped'
+            + (skipped ? ' · ' + fmt(skipped) + ' zero-token skipped' : '')
+            + (anomalies ? ' · ' + fmtCount(anomalies, 'row anomaly', 'row anomalies') : '')
+            + (invalid ? ' · ' + fmt(invalid) + ' unparseable' : '')
             // Same instant + model with different token counts = Cursor
             // revised a row between exports; both variants are stored by
             // design, so surface the count instead of silently doubling.
@@ -75,12 +93,9 @@ export function cursorImportView(job, hasFiles, otherWriterBusy, preview) {
         running,
         status,
         progress,
-        // One-line dry-run preview under the file list: "+N new · M
-        // duplicates · date range". Pending shows a quiet placeholder; errors
-        // show nothing (the import itself remains the source of truth).
-        previewText: previewText(preview),
+        previewText: reviewing ? previewText(preview) : '',
         // Offer the jump only on a clean finished state — right after "Done".
-        clientsLink: !running && !!job && !!job.finished_at && !job.error && !!job.last_result,
+        clientsLink: !running && !reviewing && !!job && !!job.finished_at && !job.error && !!job.last_result,
         // History lines: "file — N rows — date" for every past import,
         // newest first (from import_ledger via the status payload).
         history: (job && job.history || []).map((h) => ({
@@ -102,6 +117,9 @@ export function initCursorImport({ onImported = () => {} } = {}) {
     const previewEl = document.getElementById('cursor-import-preview');
     const clientsEl = document.getElementById('cursor-import-clients');
     const historyEl = document.getElementById('cursor-import-history');
+    const recentEl = document.getElementById('cursor-import-recent');
+    const actionsEl = document.getElementById('cursor-import-actions');
+    const dropEl = document.getElementById('cursor-import-drop');
     const progressEl = document.getElementById('cursor-import-progress');
     const progressFillEl = document.getElementById('cursor-import-progress-fill');
     const progressMetaEl = document.getElementById('cursor-import-progress-meta');
@@ -111,7 +129,7 @@ export function initCursorImport({ onImported = () => {} } = {}) {
     const btn = document.getElementById('cursor-import-start');
     const keepZeroEl = document.getElementById('cursor-import-keepzero');
     const input = document.getElementById('cursor-import-file');
-    if (!modal || !statusEl || !filesEl || !chooseBtn || !btn || !keepZeroEl || !input) return;
+    if (!modal || !statusEl || !filesEl || !chooseBtn || !btn || !keepZeroEl || !input || !actionsEl || !dropEl) return;
 
     // Dry-run preview state; lives outside the view-model so tests stay pure.
     let preview = null;
@@ -126,6 +144,7 @@ export function initCursorImport({ onImported = () => {} } = {}) {
         || document.getElementById('codex-migrate-start')?.dataset.running === '1';
 
     const renderFiles = () => {
+        actionsEl.hidden = !chosenFiles.length;
         if (!chosenFiles.length) {
             filesEl.hidden = true;
             filesEl.textContent = '';
@@ -133,30 +152,41 @@ export function initCursorImport({ onImported = () => {} } = {}) {
         }
         const bytes = chosenFiles.reduce((sum, f) => sum + f.size, 0);
         filesEl.hidden = false;
-        filesEl.textContent = chosenFiles.length + ' file(s) · '
-            + (bytes / 1048576).toFixed(1) + ' MB · '
-            + chosenFiles.map((f) => f.name).join(', ');
+        const size = document.createElement('small');
+        size.textContent = (chosenFiles.length > 1 ? fmt(chosenFiles.length) + ' files · ' : '') + formatImportBytes(bytes);
+        const names = chosenFiles.map((file) => file.name).join(', ');
+        filesEl.replaceChildren(names, size);
     };
 
     // Past imports, newest first, capped to keep the card compact. Data comes
     // from import_ledger via the status payload, so it survives reloads.
     const renderHistory = (history) => {
-        if (!historyEl) return;
-        if (!history || !history.length) {
-            historyEl.hidden = true;
-            historyEl.textContent = '';
-            return;
-        }
-        historyEl.hidden = false;
+        if (!historyEl || !recentEl) return;
+        recentEl.hidden = !history.length;
         historyEl.replaceChildren(...history.slice(0, 5).map((h) => {
             const li = document.createElement('li');
-            const when = h.importedAt ? new Date(h.importedAt * 1000).toLocaleString() : '';
-            li.textContent = h.file + ' — ' + fmt(h.rows) + ' rows — ' + when;
+            const file = document.createElement('span');
+            file.textContent = file.title = h.file;
+            const rows = document.createElement('span');
+            rows.textContent = fmtCount(h.rows, 'row');
+            const when = document.createElement('time');
+            if (h.importedAt) {
+                const date = new Date(h.importedAt * 1000);
+                when.dateTime = date.toISOString();
+                when.textContent = date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+                when.title = date.toLocaleString();
+            }
+            li.append(file, rows, when);
             return li;
         }));
     };
 
     const render = (job) => {
+        if (lastJob?.running && !job?.running && job?.last_result && !job.error) {
+            chosenFiles = [];
+            input.value = '';
+            renderFiles();
+        }
         lastJob = job;
         const busy = otherWriterBusy();
         const view = cursorImportView(job, chosenFiles.length > 0, busy, preview);
@@ -180,8 +210,7 @@ export function initCursorImport({ onImported = () => {} } = {}) {
         btn.textContent = view.startLabel;
         btn.disabled = view.startDisabled;
         btn.dataset.cursorBusy = view.running ? '1' : '0';
-        chooseBtn.disabled = view.chooseDisabled;
-        renderFiles();
+        chooseBtn.disabled = dropEl.disabled = keepZeroEl.disabled = view.chooseDisabled;
 
         // Cross-disable the modal's other two writers while we run (the
         // server 409s concurrent starts; keep the UI from dead-ending).
@@ -248,7 +277,7 @@ export function initCursorImport({ onImported = () => {} } = {}) {
     const setChosenFiles = (fileList) => {
         const csvs = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.csv'));
         chosenFiles = csvs;
-        render(lastJob);
+        renderFiles();
         runPreview();
     };
 
@@ -263,10 +292,7 @@ export function initCursorImport({ onImported = () => {} } = {}) {
         }
         preview = { pending: true };
         render(lastJob);
-        const formData = new FormData();
-        for (const file of chosenFiles) formData.append('files', file, file.name);
-        if (keepZeroEl.checked) formData.append('keep_zero', '1');
-        dryRunCursorImport(formData).then((result) => {
+        dryRunCursorImport(cursorImportForm(chosenFiles, keepZeroEl.checked)).then((result) => {
             if (seq !== previewSeq) return;
             preview = result;
             render(lastJob);
@@ -283,23 +309,23 @@ export function initCursorImport({ onImported = () => {} } = {}) {
     };
 
     input.addEventListener('change', () => setChosenFiles(input.files));
+    keepZeroEl.addEventListener('change', runPreview);
 
     // Drop zone — the exact .dbi-drop pattern the Database tab uses: click
     // opens the picker, drag highlights the zone itself. One coherent pattern.
-    const dropEl = document.getElementById('cursor-import-drop');
-    dropEl?.addEventListener('click', () => input.click());
+    dropEl.addEventListener('click', () => input.click());
     for (const eventName of ['dragenter', 'dragover']) {
-        dropEl?.addEventListener(eventName, (event) => {
+        dropEl.addEventListener(eventName, (event) => {
             event.preventDefault();
-            dropEl.classList.add('is-dragging');
+            if (!dropEl.disabled) dropEl.classList.add('is-dragging');
         });
     }
     for (const eventName of ['dragleave', 'drop']) {
-        dropEl?.addEventListener(eventName, () => dropEl.classList.remove('is-dragging'));
+        dropEl.addEventListener(eventName, () => dropEl.classList.remove('is-dragging'));
     }
-    dropEl?.addEventListener('drop', (event) => {
+    dropEl.addEventListener('drop', (event) => {
         event.preventDefault();
-        setChosenFiles(event.dataTransfer && event.dataTransfer.files);
+        if (!dropEl.disabled) setChosenFiles(event.dataTransfer?.files);
     });
 
     // "View in Clients panel" after a clean Done: close this modal and switch
@@ -313,11 +339,11 @@ export function initCursorImport({ onImported = () => {} } = {}) {
         if (!chosenFiles.length || btn.disabled) return;
         btn.disabled = true;
         btn.textContent = 'Starting…';
-        const formData = new FormData();
-        for (const file of chosenFiles) formData.append('files', file, file.name);
-        if (keepZeroEl.checked) formData.append('keep_zero', '1');
         try {
-            render(await startCursorImport(formData));
+            const job = await startCursorImport(cursorImportForm(chosenFiles, keepZeroEl.checked));
+            ++previewSeq;
+            preview = null;
+            render(job);
             // The 202 body is a point-in-time snapshot (running, 0 rows).
             // Restart the poll chain HERE: the boot-time chain stopped long
             // ago (gate closed while the modal was shut), and without this

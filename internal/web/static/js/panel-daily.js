@@ -1,13 +1,16 @@
+import { modelName } from './overview.js';
 import { state, paging } from './state.js';
-import { fmtNum, escapeHtml, rangeToFromTo } from './utils.js';
-import { chartColors } from './theme.js';
-import { loadDailyData, loadIntradayData, loadHoursData } from './api.js';
+import { fmtNum, escapeHtml, metricValueHtml, rangeToFromTo, fmtMoney, getTodayYMD } from './utils.js';
+import { chartColors, getModelColor } from './theme.js';
+import { effectiveGrain, earliestDate, rangeDayCount } from './filters.js';
+import { buildBuckets, layoutWindow, capacity, detailDateLabel } from './buckets.js';
+import { loadUsageRows, loadIntradayData, loadHoursData } from './api.js';
 import { renderPagination } from './pagination.js';
 import { tokenParts } from './token-math.js';
-import { buildBarTooltip, makeTokenBarColor } from './chart-main.js';
+import { buildBarTooltip, makeTokenBarColor, tokenBarFill } from './chart-main.js';
 import { fillIntradaySlots, defaultVisibleSlots } from './intraday-slots.js';
 import { makeBucketDropdown, normalizeBucket, recommendedBucketForSpan } from './bucket-dropdown.js';
-import { legendOption, legendGridTop, makeLegendFocus } from './legend-focus.js';
+import { legendGridTop, makeLegendFocus } from './legend-focus.js';
 import { beginLatestRequest } from './latest-request.js';
 
 const INTRADAY_MAX_DAYS = 7;
@@ -19,6 +22,12 @@ const intradayLegendFocus = makeLegendFocus({
     getFocus: () => state.intradayLegendFocus,
     setFocus: (v) => { state.intradayLegendFocus = v; },
     getAllBtn: () => document.getElementById('intraday-legend-all-btn'),
+});
+
+const hourdayLegendFocus = makeLegendFocus({
+    getFocus: () => state.hourdayLegendFocus,
+    setFocus: (v) => { state.hourdayLegendFocus = v; },
+    getAllBtn: () => document.getElementById('hourday-legend-all-btn'),
 });
 
 // Custom bucket dropdown instance (set in initIntradayBucketDropdown).
@@ -39,13 +48,6 @@ export function initIntradayBucketDropdown() {
         },
     );
     syncBucketSelect(state.intradayBucket);
-
-    document.getElementById('intraday-legend-all-btn')?.addEventListener('click', () => {
-        if (state.hourlyChart) {
-            const names = (state.hourlyChart.getOption().series || []).map((s) => s.name).filter(Boolean);
-            intradayLegendFocus.clear(state.hourlyChart, names);
-        }
-    });
 }
 
 function spanDaysInclusive(from, to) {
@@ -71,30 +73,27 @@ export function updateDailyViewControls() {
     const canHour = isIntradayRangeSelected();
     hourBtn.disabled = !canHour;
     hourBtn.title = canHour
-        ? 'Intraday view (per-bucket bars)'
-        : `Intraday view supports up to ${INTRADAY_MAX_DAYS} days (Today / Yesterday / 7 Days / a custom span ≤ ${INTRADAY_MAX_DAYS} days)`;
+        ? 'Show intervals in chronological order'
+        : `Choose up to ${INTRADAY_MAX_DAYS} days to see the timeline`;
 
     if (!canHour && state.dailyDetailView === 'hour') state.dailyDetailView = 'day';
-
-    // Hour-of-Day now folds the FULL unified pool (Codex rows included —
-    // /api/hours serves every client since the merge), so the subtab is
-    // always available.
-    const canHourday = true;
-    if (hourdayBtn) hourdayBtn.style.display = canHourday ? '' : 'none';
-    if (!canHourday && state.dailyDetailView === 'hourday') state.dailyDetailView = 'day';
-
-    dayBtn.classList.toggle('active', state.dailyDetailView === 'day');
-    hourBtn.classList.toggle('active', state.dailyDetailView === 'hour');
-    // Hour-of-day works for ANY span (it folds the whole range into 24 bars),
-    // so it stays enabled where Intraday gives up.
-    hourdayBtn?.classList.toggle('active', state.dailyDetailView === 'hourday');
+    // The detail card follows the chart grain: Daily / Weekly / Monthly detail.
+    const grain = effectiveGrain();
+    dayBtn.textContent = grain === 'month' ? 'By month' : grain === 'week' ? 'By week' : 'By date';
+    const title = document.getElementById('detail-title');
+    if (title) title.textContent = grain === 'month' ? 'Monthly detail' : grain === 'week' ? 'Weekly detail' : 'Daily detail';
+    for (const [btn, view] of [[dayBtn, 'day'], [hourBtn, 'hour'], [hourdayBtn, 'hourday']]) {
+        const active = state.dailyDetailView === view;
+        btn?.classList.toggle('active', active);
+        btn?.setAttribute('aria-pressed', String(active));
+    }
 
     const byDay = document.getElementById('daily-byday');
     const byHour = document.getElementById('daily-byhour');
     const byHourDay = document.getElementById('daily-byhourday');
-    if (byDay) byDay.style.display = state.dailyDetailView === 'day' ? '' : 'none';
-    if (byHour) byHour.style.display = state.dailyDetailView === 'hour' ? '' : 'none';
-    if (byHourDay) byHourDay.style.display = state.dailyDetailView === 'hourday' ? '' : 'none';
+    if (byDay) byDay.hidden = state.dailyDetailView !== 'day';
+    if (byHour) byHour.hidden = state.dailyDetailView !== 'hour';
+    if (byHourDay) byHourDay.hidden = state.dailyDetailView !== 'hourday';
 }
 
 export function setDailyDetailView(view) {
@@ -105,13 +104,9 @@ export function setDailyDetailView(view) {
 
 export function refreshDailyPanel() {
     updateDailyViewControls();
-    if (state.dailyDetailView === 'hour' && isIntradayRangeSelected()) {
-        loadIntraday();
-    } else if (state.dailyDetailView === 'hourday') {
-        loadHourOfDay();
-    } else {
-        loadDailyTable();
-    }
+    if (state.dailyDetailView === 'hour') return loadIntraday();
+    if (state.dailyDetailView === 'hourday') return loadHourOfDay();
+    return loadDailyTable();
 }
 
 function metricLabel() {
@@ -126,20 +121,37 @@ function metricValueFromRow(r) {
     return tokenParts(r).total;
 }
 
-export function renderDailyRow(r) {
+/** One detail row. Week and month rows carry a readable range in `title`; the date opens its group only. */
+export function renderDailyRow(r, { showDate = true } = {}) {
     const parts = tokenParts(r);
     return [
         '<tr>',
-        '<td class="mono">' + escapeHtml(r.date || '') + '</td>',
-        '<td><span class="badge">' + escapeHtml(r.model || 'Unknown') + '</span></td>',
-        '<td class="mono">' + Number(r.request_count || 0) + '</td>',
-        '<td class="mono">' + fmtNum(parts.uncachedInput) + '</td>',
-        '<td class="mono">' + fmtNum(parts.cacheRead) + '</td>',
-        '<td class="mono">' + fmtNum(parts.cacheCreate) + '</td>',
-        '<td class="mono">' + fmtNum(parts.output) + '</td>',
-        '<td class="cost-val">$' + Number(r.cost_usd || 0).toFixed(4) + '</td>',
+        '<td>' + (showDate ? escapeHtml(r.title || r.date || '') : '') + '</td>',
+        '<td>' + modelName(r.model) + '</td>',
+        '<td class="num">' + Number(r.request_count || 0).toLocaleString('en-US') + '</td>',
+        '<td class="num">' + fmtNum(parts.uncachedInput) + '</td>',
+        '<td class="num">' + fmtNum(parts.cacheRead) + '</td>',
+        '<td class="num">' + fmtNum(parts.cacheCreate) + '</td>',
+        '<td class="num">' + fmtNum(parts.output) + '</td>',
+        '<td class="cost-val num">' + fmtMoney(r.cost_usd) + '</td>',
         '</tr>',
     ].join('');
+}
+
+/** Detail rows for any grain: the same buckets the chart draws, newest first. */
+export function detailRows(buckets, { shortDays = false, today = '' } = {}) {
+    const rows = [];
+    for (const b of buckets) {
+        const title = detailDateLabel(b, { shortDays, today });
+        for (const [model, agg] of b.items) {
+            rows.push({
+                date: b.lo, title, model,
+                input_tokens: agg.unc, cache_read_tokens: agg.read, cache_creation_tokens: agg.create,
+                output_tokens: agg.out, cost_usd: agg.cost, request_count: agg.req,
+            });
+        }
+    }
+    return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.model.localeCompare(b.model)));
 }
 
 export async function loadIntraday() {
@@ -185,36 +197,61 @@ export async function loadIntraday() {
     const models = [...new Set(rows.map((r) => r.model))].sort();
     const c = chartColors();
 
-    // Ascending time: a time-of-day axis must read left to right. This is the
-    // opposite of chart-main.js, which sorts dates newest-first on purpose.
+    // Match the left-to-right chronology of the overview and Rate.
     const categories = slots.map((s) => s.label);
 
     const isCost = state.chartMetric === 'cost';
-    const fmtVal = (v) => (isCost ? '$' + Number(v).toFixed(4) : fmtNum(v));
-
-    const series = models.map((model) => ({
-        name: model,
-        type: 'bar',
-        barMaxWidth: 44,
-        // Shared with the main chart — see makeTokenBarColor in chart-main.js.
-        itemStyle: { color: makeTokenBarColor(model) },
-        data: slots.map((s) => {
-            const r = rowAt.get(s.unix + '|' + model);
-            // metricValueFromRow, not tokenParts: Intraday honors the top-bar
-            // Tokens / Cost / Requests switch.
-            return r ? { value: metricValueFromRow(r), raw: r } : 0;
-        }),
-    }));
+    const fmtVal = (v) => (isCost ? '$' + fmtNum(v) : fmtNum(v));
 
     // Open on a working day's worth of buckets; the rest is a pan away. See
     // DEFAULT_WINDOW_MINUTES in intraday-slots.js for why this is a duration
     // rather than a bar count.
-    const visibleBuckets = defaultVisibleSlots(bucketMinutes, slots.length);
+    let visibleBuckets = defaultVisibleSlots(bucketMinutes, slots.length);
+    // Compact slots (D1): bars keep a readable width, so never show more buckets than fit.
+    const plotW = Math.max(0, chartEl.clientWidth - 56 - 20);
+    visibleBuckets = Math.max(1, Math.min(visibleBuckets, capacity(plotW, models.length, 'day'), slots.length));
+    const pseudoBuckets = slots.map((s) => ({
+        items: new Map(models.filter((m) => rowAt.has(s.unix + '|' + m)).map((m) => [m, rowAt.get(s.unix + '|' + m)])),
+    }));
+    const layout = layoutWindow(pseudoBuckets, { s: 0, e: slots.length - 1, on: false }, models, (plotW * slots.length) / visibleBuckets);
+    const metric = state.chartMetric;
+
+    const series = models.map((model) => ({
+        name: model,
+        type: 'custom',
+        clip: true,
+        animation: false,
+        encode: { x: 0, y: 1 },
+        renderItem(params, api) {
+            const i = params.dataIndex;
+            const x0 = layout.slots[i]?.get(model);
+            if (x0 == null) return null;
+            const value = api.value(1);
+            if (!(value > 0)) return null;
+            const base = api.coord([i, 0]);
+            const yTop = api.coord([i, value])[1];
+            const r = rowAt.get(slots[i].unix + '|' + model);
+            const color = getModelColor(model);
+            return {
+                type: 'rect',
+                shape: { x: base[0] - layout.colW / 2 + x0, y: yTop, width: layout.barW, height: Math.max(1, base[1] - yTop) },
+                style: { fill: metric === 'tokens' ? tokenBarFill(color, r) : color },
+                emphasis: { style: { opacity: 0.8 } },
+            };
+        },
+        // metricValueFromRow, not tokenParts: Intraday honors the top-bar
+        // Tokens / Cost / Requests switch.
+        data: slots.map((s, i) => {
+            const r = rowAt.get(s.unix + '|' + model);
+            return r ? { value: [i, metricValueFromRow(r)], raw: r } : null;
+        }),
+    }));
     const hasZoom = slots.length > visibleBuckets;
     // Ascending time: the newest buckets are on the right, so anchor there.
     const winPct = hasZoom ? Math.round((visibleBuckets / slots.length) * 100) : 100;
 
     if (!state.hourlyChart) {
+        chartEl.innerHTML = '';
         state.hourlyChart = echarts.init(chartEl, null, { renderer: 'canvas' });
         window.addEventListener('resize', () => state.hourlyChart && state.hourlyChart.resize());
     }
@@ -222,7 +259,7 @@ export async function loadIntraday() {
         backgroundColor: 'transparent',
         // The legend sits outside the grid, so the plot must start below it.
         grid: { left: 56, right: 20, top: legendGridTop(models), bottom: hasZoom ? 56 : 32 },
-        legend: legendOption(models, c, state.intradayLegendFocus),
+        legend: intradayLegendFocus.option(models, c, { width: chartEl.clientWidth }),
         tooltip: {
             trigger: 'item',
             backgroundColor: c.tooltipBg,
@@ -282,10 +319,7 @@ export async function loadIntraday() {
             : [],
         series,
     }, true);
-    // After setOption: the notMerge above replaces the legend, so re-bind and
-    // re-assert the focus against the models this range actually returned.
     intradayLegendFocus.bind(state.hourlyChart, models);
-    intradayLegendFocus.apply(state.hourlyChart, models);
     state.hourlyChart.resize();
 }
 
@@ -422,9 +456,10 @@ function populateHourdaySelects(view) {
             el.appendChild(o);
         }
         el.value = keep;
+        el.title = keep || allLabel;
     };
-    fill(document.getElementById('hourday-client'), view.clients, state.hourdayClient, 'All Clients');
-    fill(document.getElementById('hourday-model'), view.models, state.hourdayModel, 'All Models');
+    fill(document.getElementById('hourday-client'), view.clients, state.hourdayClient, 'Any client');
+    fill(document.getElementById('hourday-model'), view.models, state.hourdayModel, 'Any model');
     state.hourdayClient = document.getElementById('hourday-client')?.value || '';
     state.hourdayModel = document.getElementById('hourday-model')?.value || '';
 }
@@ -464,6 +499,15 @@ export function renderHourdayChart(chartEl) {
         return;
     }
 
+    // A range change can remove a pinned filter. Clear it before choosing the series axis.
+    if (state.hourdayClient && !rows.some(r => r.service_name === state.hourdayClient)) {
+        state.hourdayClient = '';
+        state.hourdayLegendFocus = null;
+    }
+    if (state.hourdayModel && !rows.some(r => r.model === state.hourdayModel)) {
+        state.hourdayModel = '';
+        state.hourdayLegendFocus = null;
+    }
     const view = buildHourdayView(rows, {
         client: state.hourdayClient,
         model: state.hourdayModel,
@@ -478,17 +522,10 @@ export function renderHourdayChart(chartEl) {
     // keeps the model's canonical color (same as the main chart) and the
     // rank position varies the shade — the model's color identity must not
     // change just because the breakdown axis flipped to clients.
-    const shadeOf = (base, i) => {
-        const m = /^#([0-9a-f]{6})$/i.exec(base);
-        if (!m) return base;
-        const a = Math.max(0.3, 1 - 0.12 * i);
-        const r = parseInt(m[1].slice(0, 2), 16), g = parseInt(m[1].slice(2, 4), 16), b = parseInt(m[1].slice(4, 6), 16);
-        return 'rgba(' + r + ',' + g + ',' + b + ',' + a.toFixed(2) + ')';
-    };
-    const pinnedModel = view.meta && view.meta.model && !view.meta.byModel ? makeTokenBarColor(view.meta.model) : null;
-    const colorOf = (name, i) => pinnedModel
-        ? shadeOf(pinnedModel, i)
-        : (name.indexOf('Other') === 0 ? '#8e8e93' : makeTokenBarColor(name));
+    const pinnedModel = view.meta.model;
+    const names = view.series.map(s => s.name);
+    const reset = document.getElementById('hourday-legend-all-btn');
+    if (reset) reset.textContent = view.meta.byModel ? 'All models' : 'All clients';
 
     // Grouped bars, never stacked — a pinned chart rule from .claude/CLAUDE.md:
     // stack distorts per-series magnitudes. Up to 9 series x 24 hours stay
@@ -497,7 +534,10 @@ export function renderHourdayChart(chartEl) {
         name: s.name,
         type: 'bar',
         barMaxWidth: 16,
-        itemStyle: { color: colorOf(s.name, i) },
+        itemStyle: {
+            color: !pinnedModel && s.name.startsWith('Other (') ? '#8e8e93' : makeTokenBarColor(pinnedModel || s.name),
+            opacity: pinnedModel ? Math.max(0.3, 1 - 0.12 * i) : 1,
+        },
         data: s.data,
     }));
 
@@ -512,8 +552,13 @@ export function renderHourdayChart(chartEl) {
     }
     state.hourdayChart.setOption({
         backgroundColor: 'transparent',
-        grid: { left: 56, right: 20, top: 44, bottom: 32 },
-        legend: { top: 4, type: 'scroll', textStyle: { color: c.legendText } },
+        grid: { left: 56, right: 20, top: legendGridTop(names), bottom: 32 },
+        legend: hourdayLegendFocus.option(names, c, {
+            width: el.clientWidth,
+            swatches: series.map(({ itemStyle: { color, opacity } }) => ({
+                color: typeof color === 'function' ? color() : color, opacity,
+            })),
+        }),
         tooltip: {
             // trigger: 'item' is a pinned chart rule (.claude/CLAUDE.md):
             // hovering a bar shows only its own info, never a merged
@@ -539,6 +584,7 @@ export function renderHourdayChart(chartEl) {
         },
         series,
     }, true);
+    hourdayLegendFocus.bind(state.hourdayChart, names);
     state.hourdayChart.resize();
 }
 
@@ -565,7 +611,7 @@ function buildHourdayTooltip(params, view, c) {
     const r = p.data?.raw || hourdayEmptyCell(hour);
     if (!(p.value > 0)) return head + row('No data', '—');
 
-    let html = head + row(p.marker + ' ' + escapeHtml(p.seriesName), '<b>' + fmtVal(p.value) + '</b>');
+    let html = head + row(p.marker + ' ' + escapeHtml(p.seriesName), '<b>' + metricValueHtml(state.chartMetric, fmtVal(p.value)) + '</b>');
 
     const subs = p.data?.parts || [];
     if (subs.length && view.series.length > 1) {
@@ -588,7 +634,7 @@ function buildHourdayTooltip(params, view, c) {
     return html
         + '<div style="border-top:1px solid ' + c.tooltipBorder + ';margin:4px 0"></div>'
         + row('Requests', fmtNum(r.request_count))
-        + row('Cost', '$' + (Number(r.cost_usd) || 0).toFixed(4));
+        + row('Cost', metricValueHtml('cost', '$' + (Number(r.cost_usd) || 0).toFixed(4)));
 }
 
 function showHourdayMessage(chartEl, msg) {
@@ -597,9 +643,13 @@ function showHourdayMessage(chartEl, msg) {
         state.hourdayChart = null;
     }
     hourdayRowsCache = [];
+    state.hourdayLegendFocus = null;
+    hourdayLegendFocus.syncAllBtn();
     chartEl.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:48px 24px">' + msg + '</div>';
 }
 function showIntradayMessage(chartEl, msg) {
+    state.intradayLegendFocus = null;
+    intradayLegendFocus.syncAllBtn();
     if (state.hourlyChart) {
         state.hourlyChart.dispose();
         state.hourlyChart = null;
@@ -607,38 +657,53 @@ function showIntradayMessage(chartEl, msg) {
     chartEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:48px 24px">${msg}</div>`;
 }
 
+export function dailyPage(rows, query, pagingState) {
+    const needle = query.trim().toLowerCase();
+    const filtered = needle ? rows.filter(row => (row.model || '').toLowerCase().includes(needle)) : rows;
+    const { page, pageSize } = pagingState;
+    const current = Math.max(1, Math.min(page, Math.ceil(filtered.length / pageSize)));
+    return { page: current, total: filtered.length, data: filtered.slice((current - 1) * pageSize, current * pageSize) };
+}
+
 export async function loadDailyTable() {
     const isCurrent = beginLatestRequest('daily-panel');
-    const sourceAtStart = state.source;
     const { from, to } = rangeToFromTo(state.currentRange);
-    const { page, pageSize } = paging.daily;
     try {
-        const json = await loadDailyData({ from, to, page, pageSize, granularity: state.chartGranularity });
-        if (!isCurrent() || state.source !== sourceAtStart) return;
-        paging.daily.total = json.total || 0;
-        const rows = json.data || [];
-        const tbody = document.getElementById('daily-tbody');
-        if (rows.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px">No data</td></tr>';
-            renderPagination('daily-pagination', paging.daily, loadDailyTable);
-            return;
-        }
-        tbody.innerHTML = rows.map(renderDailyRow).join('');
+        const grain = effectiveGrain();
+        const apiRows = await loadUsageRows(from, to, grain === 'month' ? 'month' : 'day');
+        if (!isCurrent()) return;
+        const lo = from === '1970-01-01' ? (earliestDate() || apiRows[0]?.date || to) : from;
+        const rows = detailRows(buildBuckets(lo, to, grain, apiRows), { shortDays: rangeDayCount() <= 7, today: getTodayYMD() });
+        const search = document.getElementById('daily-search').value;
+        const result = dailyPage(rows, search, paging.daily);
+        paging.daily.page = result.page;
+        paging.daily.total = result.total;
+        const empty = search.trim() ? 'No matching models' : 'No data';
+        document.getElementById('daily-tbody').innerHTML = result.data.map((r, i) => renderDailyRow(r, { showDate: i === 0 || result.data[i - 1].date !== r.date })).join('') ||
+            '<tr><td colspan="8" class="no-results">' + empty + '</td></tr>';
+        const pill = document.getElementById('daily-rows');
+        if (pill) { pill.textContent = result.total.toLocaleString('en-US') + ' rows'; pill.hidden = result.total === 0; }
         renderPagination('daily-pagination', paging.daily, loadDailyTable);
     } catch (e) { if (isCurrent()) console.error('daily table:', e); }
 }
 
 export function initPanelDaily() {
+    document.getElementById('daily-search')?.addEventListener('input', () => {
+        paging.daily.page = 1;
+        loadDailyTable();
+    });
     document.getElementById('daily-view-day')?.addEventListener('click', () => setDailyDetailView('day'));
     document.getElementById('daily-view-hour')?.addEventListener('click', () => setDailyDetailView('hour'));
     document.getElementById('daily-view-hourday')?.addEventListener('click', () => setDailyDetailView('hourday'));
     // Re-pivot on dropdown change from the cached rows — no refetch needed.
     document.getElementById('hourday-client')?.addEventListener('change', (e) => {
         state.hourdayClient = e.target.value || '';
+        state.hourdayLegendFocus = null;
         renderHourdayChart();
     });
     document.getElementById('hourday-model')?.addEventListener('change', (e) => {
         state.hourdayModel = e.target.value || '';
+        state.hourdayLegendFocus = null;
         renderHourdayChart();
     });
 }

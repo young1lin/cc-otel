@@ -40,11 +40,11 @@ type Entry struct {
 type MatchKind string
 
 const (
-	MatchExact   MatchKind = "exact"
-	MatchAlias   MatchKind = "alias"
-	MatchPrefix  MatchKind = "prefix"
+	MatchExact    MatchKind = "exact"
+	MatchAlias    MatchKind = "alias"
+	MatchPrefix   MatchKind = "prefix"
 	MatchBasename MatchKind = "basename"
-	MatchMiss    MatchKind = "miss"
+	MatchMiss     MatchKind = "miss"
 )
 
 // LookupResult is what Registry.Lookup returns for callers that care about

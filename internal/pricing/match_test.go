@@ -114,9 +114,9 @@ func TestBasenameCandidates(t *testing.T) {
 	}{
 		{"glm-5.1", []string{"openrouter/z-ai/glm-5.1", "z-ai/glm-5.1"}},
 		{"glm-4.6", []string{"openrouter/z-ai/glm-4.6", "together_ai/zai-org/glm-4.6", "z-ai/glm-4.6"}},
-		{"glm-5", []string{}},        // tail must equal exactly (glm-5 != glm-5.1)
-		{"z-ai/glm-5.1", nil},        // provider-qualified query -> skip (exact/alias handle it)
-		{"gpt-5", nil},               // only bare key exists, no prefixed one -> none
+		{"glm-5", []string{}}, // tail must equal exactly (glm-5 != glm-5.1)
+		{"z-ai/glm-5.1", nil}, // provider-qualified query -> skip (exact/alias handle it)
+		{"gpt-5", nil},        // only bare key exists, no prefixed one -> none
 		{"unknown-model", nil},
 	}
 	for _, tc := range tests {

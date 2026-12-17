@@ -332,11 +332,13 @@ function refreshRateHover(chart) {
 }
 
 export function initPanelRate() {
-    const methodSeg = document.querySelector('#panel-rate .rate-seg');
+    const methodSeg = document.querySelector('.rate-controls .rate-seg');
     methodSeg?.querySelectorAll('button[data-method]').forEach(btn => {
         btn.addEventListener('click', () => {
-            methodSeg.querySelectorAll('button[data-method]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            methodSeg.querySelectorAll('button[data-method]').forEach(b => {
+                b.classList.toggle('active', b === btn);
+                b.setAttribute('aria-pressed', String(b === btn));
+            });
             state.rateMethod = btn.dataset.method === 'avg' ? 'avg' : 'weighted';
             loadRate();
         });
@@ -344,12 +346,6 @@ export function initPanelRate() {
     bucketDropdown = makeBucketDropdown(document.getElementById('rate-bucket-dd'), (value) => {
         state.rateBucket = normalizeBucket(parseInt(value, 10));
         loadRate();
-    });
-    document.getElementById('rate-legend-all-btn')?.addEventListener('click', () => {
-        if (state.rateChart) {
-            const names = (state.rateChart.getOption().series || []).map(s => s.name).filter(Boolean);
-            rateLegendFocus.clear(state.rateChart, names);
-        }
     });
     document.getElementById('rate-refresh-btn')?.addEventListener('click', () => loadRate());
 

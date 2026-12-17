@@ -155,14 +155,17 @@ load before it as classic globals.
 | `api.js` | Thin wrappers around every `/api/*` endpoint; the only place `fetch()` is called. |
 | `filters.js` | Date range tabs, day-dropdown, Flatpickr, range/metric/granularity/panel button listeners, URL ↔ state sync. |
 | `sse.js` | SSE live-stream + status modal. |
-| `breakdown.js` | KPI breakdown modal (cost / input / output / cache hit / requests pie). |
-| `insights.js` | Insights bar + modal. |
-| `chart-main.js` | Main bar chart + `buildBarTooltip` (shared with hourly chart). |
-| `panel-daily.js` | Daily by-day table + by-hour hourly chart. |
+| `sidebar.js` | Sidebar mode (full / rail / drawer), the Ctrl+Alt+B toggle, the phone drawer. Pure `sidebarMode(width, pref)`. |
+| `kpi-tabs.js` | Hero metric tabs: `kpiModel`, `delta` against the previous equal window, `compositionShares`, the context and phone summary lines. |
+| `buckets.js` | Pure chart buckets: day / week (summed in the browser) / month, capacity and window layout, slot layout, `detailDateLabel`. |
+| `history-nav.js` | The 46 px history navigator: a neutral line-and-area plot (weekly sums on a daily chart) with a draggable, edge-resizable `role="slider"` window. It is not a heat map. |
+| `chart-main.js` | Main chart: one `type: 'custom'` series per model (compact slots) + `buildBarTooltip` (shared with hourly chart). |
+| `panel-daily.js` | Detail table (follows the chart grain) + by-hour hourly chart and timeline. |
 | `panel-sessions.js` | Sessions table. |
 | `panel-requests.js` | Request log + duration stats sort. |
 | `panel-clients.js` | Clients panel: per-`service.name` totals from `/api/clients`. |
-| `pagination.js` | Pagination renderer shared by panels. |
+| `pagination.js` | Pagination renderer shared by panels (`1–12 of N rows ‹ 1 / 12 ›`, jump box on desktop). |
+| `usage-calendar.js` | The day heatmap in two places: the Overview page's Activity card (`initActivity` / `renderActivity`) and the Data › Calendar dialog. Grid / strip layout, month labels, rank-banded intensity levels, tooltip, click-to-open. |
 
 Tests live under `internal/web/static/tests/*.test.mjs` and import directly from
 the modules (`import { fmtNum } from '../js/utils.js';`). Run with
@@ -192,11 +195,11 @@ make build
 
 ## Web UI Status and Debugging
 
-### Top-right `live` indicator (clickable status panel)
+### Sidebar `Live` indicator (clickable status panel)
 
-The green dot + `live` in the top-right corner indicates the **Web UI SSE push stream** (`/api/events`) is connected.
+The green dot + `Live` in the sidebar footer indicates the **Web UI SSE push stream** (`/api/events`) is connected.
 
-Clicking `live` opens the **Server Status** panel showing:
+Clicking `Live` opens the **Server Status** panel showing:
 
 - **UI Stream (SSE)**: connection status and current SSE client count
 - **DB / API**: database connectivity (backend pings the DB)
@@ -307,6 +310,9 @@ Display order and hierarchy (**must be preserved**):
 ### Date Range Picker
 
 - Custom range uses **Flatpickr** (CDN CSS/JS included in `internal/web/static/index.html`, initialized via `initCustomRangePicker` in `app.js`): **range** mode, `disableMobile: true`, dual-month on wide screens; do not replace with native dual `<input type="date">` unless the user requests it.
+- Since the shell redesign (2026-12-17) the picker marks each day by its cost quartile through Flatpickr's `onDayCreate` hook, and its month title opens a months overview (years by rows, months tinted by cost; picking a month selects it as the range). Both read `loadCalendarData`; the day heatmap is back since 2026-12-17 in two places that share `js/usage-calendar.js` (pure helpers under test) and its five rank-banded levels: the **Activity card** above the hero tabs (`#activity-card`: GitHub-style 7-row grid at 10 px cells, one row for ten days or fewer, following the hero metric tab, blue for Tokens / Requests and gold for Cost, with active days, average per active day and busiest day; a click opens the day, `Calendar ›` opens the dialog) and **Data › Calendar** (the larger dialog with its own metric switch). Do not add a third one and do not turn the history navigator into a heat map: that block keeps its line-and-area plot, only its window is resizable (pull an edge, or `+` / `-`; operator call 2026-12-17).
+- Money is gold (`--cost`: `#ffd60a` dark, `#9a6700` light) in every amount, and the cache-read segment of the composition bar is green (`--ok`); other token colours are unchanged (operator call 2026-12-17, amends D3).
+- The shell rules (sidebar, header, hero tabs, compact-slot chart, capacity windowing, history navigator, ranking) are specified in `.agents/skills/cc-otel-ui/references/ui-spec.md#dashboard-shell`; the design is `docs/internal/design/ui-shell-redesign.md` and the record of the implementation is `docs/internal/impl/ui-shell-redesign.md`.
 
 ### Agent UI verification on changes
 

@@ -36,6 +36,8 @@ function installDom() {
             el.appendChild('_echarts_root_'); // echarts mounts its DOM here
             return {
                 setOption(opt) { calls.setOption++; calls.lastOption = opt; },
+                on(event, fn) { calls[event] = fn; },
+                off(event) { delete calls[event]; },
                 resize() {},
                 dispose() { calls.disposed++; },
             };
@@ -76,6 +78,17 @@ test('render mounts the chart WITHOUT wiping echarts DOM after init', async () =
         // Dropdowns populated.
         assert.ok(dom.selects['hourday-client'].options.length >= 2);
         assert.ok(dom.selects['hourday-model'].options.length >= 2);
+        dom.calls.legendselectchanged({ name: 'qwen3-coder' });
+        assert.deepEqual(dom.calls.lastOption.legend.selected, { 'claude-opus-5.5': false, 'qwen3-coder': true });
+        dom.calls.legendselectchanged({ name: 'qwen3-coder' });
+        assert.deepEqual(dom.calls.lastOption.legend.selected, { 'claude-opus-5.5': true, 'qwen3-coder': true });
+        state.hourdayModel = 'qwen3-coder';
+        renderHourdayChart();
+        assert.deepEqual(dom.calls.lastOption.legend.selected, { opencode: true });
+        state.hourdayModel = 'missing-in-new-range';
+        renderHourdayChart();
+        assert.equal(state.hourdayModel, '');
+        assert.equal(dom.calls.lastOption.series.length, 2);
     } finally {
         global.document = old.document; global.echarts = old.echarts; global.window = old.window;
     }

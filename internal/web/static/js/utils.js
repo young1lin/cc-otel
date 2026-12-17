@@ -1,5 +1,10 @@
 import { state } from './state.js';
 
+export function fmtCount(value, singular, plural = singular + 's') {
+    const count = Number(value || 0);
+    return count.toLocaleString() + ' ' + (count === 1 ? singular : plural);
+}
+
 export function fmtNum(n) {
     if (n == null || isNaN(n)) return '0';
     // Rounding can push a value across the next unit boundary
@@ -13,6 +18,19 @@ export function fmtNum(n) {
 export function fmtUSD(v) {
     const n = Number(v || 0);
     return '$' + n.toFixed(4);
+}
+
+// Summary amounts (KPIs, rankings, clients) show cents with thousands separators;
+// single request rows keep fmtUSD's four decimals.
+export function fmtMoney(v) {
+    const n = Number(v || 0);
+    return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Only the formatted amount gets the cost color, never its model or share.
+export function metricValueHtml(metric, formatted) {
+    const text = escapeHtml(formatted);
+    return metric === 'cost' ? `<span class="cost-val">${text}</span>` : text;
 }
 
 export function fmtPct(p) {
@@ -37,12 +55,18 @@ const SOURCE_LABELS = {
     'deepseek-harness': 'DeepSeek Harness',
     'deepseek-harness-plugin': 'DSH Plugin',
 };
+// Plain display name for a service_name (same mapping as the badges below).
+export function sourceLabel(name) {
+    const raw = String(name || '').trim();
+    const key = raw.toLowerCase();
+    return SOURCE_LABELS[key] || (key.startsWith('codex') ? 'Codex' : raw);
+}
+
 export function formatSourceTag(name) {
     const raw = String(name || '').trim();
     if (!raw) return '<span class="source-tag source-unknown">' + '\u2014' + '</span>';
     const key = raw.toLowerCase();
-    let label = SOURCE_LABELS[key];
-    if (!label) label = key.startsWith('codex') ? 'Codex' : raw;
+    const label = sourceLabel(raw);
     const cls = key.startsWith('codex')
         ? 'source-codex'
         : 'source-' + key.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

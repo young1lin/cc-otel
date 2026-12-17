@@ -205,6 +205,7 @@ export function chartColors() {
         dzBgLine:     'rgba(255,255,255,0.06)',
         dzBgArea:     'rgba(255,255,255,0.02)',
         mutedText:    '#86868b',
+        cost:         '#ffd60a',
         shadow:       '0 4px 24px rgba(0,0,0,0.4)',
     } : {
         bg:           'transparent',
@@ -224,6 +225,7 @@ export function chartColors() {
         dzBgLine:     'rgba(0,0,0,0.08)',
         dzBgArea:     'rgba(0,0,0,0.02)',
         mutedText:    '#86868b',
+        cost:         '#9a6700',
         shadow:       '0 4px 24px rgba(0,0,0,0.12)',
     };
 }
@@ -233,20 +235,27 @@ let onThemeChange = null;
 export function applyTheme(dark) {
     state.isDark = dark;
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    document.getElementById('theme-icon-sun').style.display  = dark ? 'none' : '';
-    document.getElementById('theme-icon-moon').style.display = dark ? '' : 'none';
-    localStorage.setItem('cc-otel-theme', dark ? 'dark' : 'light');
+    // Icons follow [data-theme] in CSS; the Dark / Light segment mirrors the state.
+    document.getElementById('theme-dark')?.setAttribute('aria-pressed', String(dark));
+    document.getElementById('theme-light')?.setAttribute('aria-pressed', String(!dark));
+    try { localStorage.setItem('cc-otel-theme', dark ? 'dark' : 'light'); } catch { /* storage may be blocked */ }
     if (typeof onThemeChange === 'function') onThemeChange();
 }
 
 export function initTheme(opts = {}) {
     onThemeChange = opts.onThemeChange || null;
 
-    const saved = localStorage.getItem('cc-otel-theme');
+    let saved = null;
+    try { saved = localStorage.getItem('cc-otel-theme'); } catch { /* storage may be blocked */ }
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(saved ? saved === 'dark' : prefersDark);
 
-    document.getElementById('theme-toggle').addEventListener('click', () => {
+    document.getElementById('theme-toggle')?.addEventListener('click', () => {
         applyTheme(!state.isDark);
     });
+    document.getElementById('theme-toggle-m')?.addEventListener('click', () => {
+        applyTheme(!state.isDark);
+    });
+    document.getElementById('theme-dark')?.addEventListener('click', () => applyTheme(true));
+    document.getElementById('theme-light')?.addEventListener('click', () => applyTheme(false));
 }

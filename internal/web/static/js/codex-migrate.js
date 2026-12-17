@@ -4,10 +4,10 @@
 // friends) inside THIS database into the unified All Clients pool with
 // service_name "codex". The backend job is idempotent (identity dedup via
 // import_ledger), so the button can be pressed repeatedly: after the first
-// run the preview shows every row as "Already merged".
+// run the preview shows every row as "Existing".
 
 import { loadCodexMigrateStatus, startCodexMigrate } from './api.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, fmtCount } from './utils.js';
 
 let pollTimer = null;
 let lastFinishedAt = 0;
@@ -17,9 +17,10 @@ let lastJob = null;
 export function initCodexMigrate({ onMigrated = () => {} } = {}) {
     const modal = document.getElementById('database-import-modal');
     const tbody = document.getElementById('codex-migrate-table-body');
+    const previewEl = document.getElementById('codex-migrate-preview');
     const statusEl = document.getElementById('codex-migrate-status');
     const btn = document.getElementById('codex-migrate-start');
-    if (!modal || !tbody || !statusEl || !btn) return;
+    if (!modal || !tbody || !previewEl || !statusEl || !btn) return;
 
     const fmt = (n) => Number(n || 0).toLocaleString();
     const modalOpen = () => modal.style.display !== 'none' && modal.getAttribute('aria-hidden') !== 'true';
@@ -42,14 +43,13 @@ export function initCodexMigrate({ onMigrated = () => {} } = {}) {
         const importBusy = document.querySelector('#dbi-primary')?.dataset.dbiBusy === '1'
             || document.querySelector('#cursor-import-start')?.dataset.cursorBusy === '1';
         const preview = (job && job.preview) || [];
-        tbody.innerHTML = preview.length
-            ? preview.map((t) => '<tr>'
-                + '<td>' + escapeHtml(t.source_table || '') + '</td>'
-                + '<td>' + fmt(t.source_rows) + '</td>'
-                + '<td>' + fmt(t.new_rows) + '</td>'
-                + '<td>' + fmt(t.existing_rows) + '</td>'
-                + '</tr>').join('')
-            : '<tr><td colspan="4">Not inspected yet — run <b>Merge Codex history</b> to preview. The merge is idempotent: re-running only adds rows that are missing.</td></tr>';
+        previewEl.hidden = !preview.length;
+        tbody.innerHTML = preview.map((t) => '<tr>'
+            + '<td>' + escapeHtml(t.source_table || '').replaceAll('_', '_<wbr>') + '</td>'
+            + '<td>' + fmt(t.source_rows) + '</td>'
+            + '<td>' + fmt(t.new_rows) + '</td>'
+            + '<td>' + fmt(t.existing_rows) + '</td>'
+            + '</tr>').join('');
 
         if (job && job.running) {
             const pct = job.total_rows ? Math.round((job.processed_rows / job.total_rows) * 100) : 0;
@@ -68,9 +68,9 @@ export function initCodexMigrate({ onMigrated = () => {} } = {}) {
         }
         const result = job && job.last_result;
         if (result && job.finished_at) {
-            statusEl.textContent = 'Done: ' + fmt(result.inserted_rows) + ' rows added · '
-                + fmt(result.duplicate_rows) + ' duplicates skipped · '
-                + fmt(result.verified_identities) + ' identities verified.';
+            statusEl.textContent = 'Done: ' + fmtCount(result.inserted_rows, 'row') + ' added · '
+                + fmtCount(result.duplicate_rows, 'duplicate') + ' skipped · '
+                + fmtCount(result.verified_identities, 'identity', 'identities') + ' verified.';
             if (lastFinishedAt !== job.finished_at) {
                 lastFinishedAt = job.finished_at;
                 onMigrated();
@@ -79,7 +79,7 @@ export function initCodexMigrate({ onMigrated = () => {} } = {}) {
             statusEl.textContent = '';
         }
         btn.disabled = importBusy;
-        btn.textContent = 'Merge Codex history';
+        btn.textContent = 'Merge history';
     };
 
     const refresh = async () => {

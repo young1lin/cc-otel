@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CC-OTEL UI · Usage export example</title>
+    <link rel="stylesheet" href="example.css">
+    <script src="example.js" defer></script>
+</head>
+<body class="sample">
+    <main>
+        <!-- Demo controls. Only the panel and dialog are application patterns. -->
+        <header class="lab">
+            <h1>CC-OTEL <span>UI examples</span></h1>
+            <button type="button" id="theme">
+                <svg class="moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+                </svg>
+                <svg class="sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4"/>
+                    <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>
+                </svg>
+                <span>Light mode</span>
+            </button>
+        </header>
+        <div class="demo-options">
+            <span id="state-label">Sample state</span>
+            <div class="segments" role="group" aria-labelledby="state-label" id="states">
+                <button type="button" aria-pressed="true" data-state="ready">Ready</button>
+                <button type="button" aria-pressed="false" data-state="loading">Loading</button>
+                <button type="button" aria-pressed="false" data-state="empty">Empty</button>
+                <button type="button" aria-pressed="false" data-state="error">Error</button>
+            </div>
+        </div>
+
+        <!-- Each tab owns a panel. Both share a single export action. -->
+        <section class="usage" aria-labelledby="usage-title">
+            <div class="toolbar">
+                <h2 id="usage-title">Usage</h2>
+                <div class="segments" role="tablist" aria-label="Group usage">
+                    <button type="button" id="by-client" role="tab" aria-selected="true" aria-controls="clients">By client</button>
+                    <button type="button" id="by-model" role="tab" aria-selected="false" aria-controls="models" tabindex="-1">By model</button>
+                </div>
+                <button type="button" id="export" class="primary">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                        <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+                    </svg>
+                    Export…
+                </button>
+            </div>
+            <div id="clients" role="tabpanel" aria-labelledby="by-client" tabindex="0"></div>
+            <div id="models" role="tabpanel" aria-labelledby="by-model" tabindex="0" hidden></div>
+            <div class="feedback">
+                <span role="status" id="notice"></span>
+                <button type="button" id="retry" hidden>Retry</button>
+            </div>
+        </section>
+        <p class="caption">Sample data only. Export saves the visible rows locally.</p>
+
+        <template id="grid">
+            <table>
+                <thead>
+                    <tr><th scope="col"></th><th scope="col">Requests</th><th scope="col">Cost</th></tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </template>
+
+        <dialog aria-labelledby="export-title" id="export-dialog">
+            <div class="heading">
+                <h2 id="export-title">Export usage</h2>
+                <button type="button" class="close" id="close" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <path d="m3.5 3.5 9 9m0-9-9 9"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="contents">
+                <div class="segments formats" role="group" aria-label="File format">
+                    <button type="button" aria-pressed="true" data-format="csv" autofocus>CSV</button>
+                    <button type="button" aria-pressed="false" data-format="json">JSON</button>
+                </div>
+                <div class="file">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 13h8m-8 4h5"/>
+                    </svg>
+                    <div role="status">
+                        <strong id="filename"></strong>
+                        <span id="metadata"></span>
+                    </div>
+                </div>
+                <details>
+                    <summary>Preview file</summary>
+                    <pre id="preview" role="region" tabindex="0" aria-label="File contents"></pre>
+                </details>
+            </div>
+            <footer>
+                <label><input type="checkbox" id="option" checked><span id="option-name">Include headers</span></label>
+                <button type="button" id="cancel">Cancel</button>
+                <button type="button" id="save" class="primary">Save CSV</button>
+            </footer>
+        </dialog>
+    </main>
+</body>
+</html>
