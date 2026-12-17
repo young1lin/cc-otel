@@ -44,17 +44,18 @@ opencode / DSH ──OTLP/HTTP(:4318)───────┘        |
 - **Multi-client ingestion** -- Claude Code / Codex / opencode / DeepSeek Harness on one instance, attributed by source (see table below)
 - **Dual OTLP transports** -- gRPC (`:4317`) + OTLP/HTTP (`:4318`), one ingestion path
 - **Web dashboard** -- token usage, cost breakdown, cache hit rate, per-model stats
-- **KPI breakdowns** -- click any KPI card for model-level detail
+- **Metric tabs + model ranking** -- the Cost / Tokens / Requests tabs drive the main chart (the selected tab is the chart metric, with the change against the previous window); the Models ranking below sorts by that metric, and clicking a bar or a ranking row isolates one model
 - **Live updates** -- SSE push when new data arrives
-- **Dark / light theme** -- auto-detects system preference
-- **Date ranges** -- Today, 7 Days, 30 Days, All Time, or custom date picker
-- **Chart switching** -- Tokens, Cost, Requests views
+- **Dark / light theme** -- auto-detects system preference; the Dark / Light segment in the sidebar footer overrides it
+- **Date ranges** -- Today (the dropdown lists the last few days), 7 Days, 30 Days, All Time, or a custom range
+- **Long histories** -- Day / Week / Month grain from 60 days on; compact slots draw only the models active in each bucket, the chart pages by readable capacity with ‹ ›, and a History navigator below it drags and resizes the window
+- **Day heatmaps** -- the Activity strip at the top of the Overview and the sidebar's Data › Calendar dialog, coloured by Cost / Tokens / Requests; clicking a day opens it
 - **Session tracking** -- per-session cost and token aggregation
 - **Clients panel** -- per-client (OTLP `service.name`) tokens / cost / requests / hit rate, read from the never-pruned `api_requests` ledger for full history; click a row to expand a **per-model** breakdown for that client (sorted by total tokens, with share), lazy-loaded for the current time range
 
 ![Clients panel -- every client in the unified view](./assets/images/clients.png)
 - **Hour of Day pivot** -- the whole range folded into 24 hour-of-day buckets with client x model drill-down: pin a model to see who burned it, pin a client to see what it burned, pin both for a single-series detail
-- **Pagination jump** -- type a page number to land anywhere in long tables (Request Log etc.)
+- **Pagination jump** -- type a page number to land anywhere in long tables (Requests etc.)
 - **Token rate chart (Rate)** -- per-model Out/Total tok/s over time (weighted / average, 5–60 min buckets; up to 7 days)
 - **Online database import** -- merge an uploaded `.db` into the running primary DB, no downtime, additive-only
 - **Cursor billing import** -- pick Cursor usage-events CSV exports right in the import dialog; content-hash dedup makes duplicate/overlapping exports idempotent, rows attributed `service_name "cursor"`
@@ -72,7 +73,7 @@ opencode / DSH ──OTLP/HTTP(:4318)───────┘        |
 | **DeepSeek Harness** | OTLP/HTTP `:4318` | npm plugin (recommended): `dsh plugin --profile web add @young1lin/dsh-cc-otel`; or `DSH_TELEMETRY_*` env vars / `cordis.patch.yml` | [below](#deepseek-harness-dsh) |
 
 - Every client shares the same cc-otel instance; the request log's **Source column** labels each row.
-- Codex's legacy archive (`codex_*` tables) merges into the unified pool via the one-click migration; live reports are normalized into `api_requests` (`service_name='codex'`) at ingest. The dashboard is **ONE unified view**: KPIs, charts, Sessions, Request Log, Clients, Hour of Day and Rate cover **every client** (Codex included), with the Request Log **Source column** and the Clients panel attributing rows by `service.name`. The legacy `?source=` URL parameter is meaningless now and is silently rewritten away.
+- Codex's legacy archive (`codex_*` tables) merges into the unified pool via the one-click migration; live reports are normalized into `api_requests` (`service_name='codex'`) at ingest. The dashboard is **ONE unified view**: metric tabs, charts, Sessions, Requests, Clients, Hour of Day and Rate cover **every client** (Codex included), with the Requests **Source column** and the Clients panel attributing rows by `service.name`. The legacy `?source=` URL parameter is meaningless now and is silently rewritten away.
 - Debugging a new client: `go run ./tools/otlp_dump` (both transports, prints without storing; for AI SDK spans it also prints the `would_store_api_request` cc-otel would derive).
 
 ## Install
@@ -210,7 +211,7 @@ An embedded gRPC server implementing the official OTLP `LogsService`, `MetricsSe
 A single-file SQLite database (WAL mode + `busy_timeout`):
 
 - `api_requests` / `codex_api_requests` -- one row per API call, the finest-grained fact table.
-- `daily_model_agg` -- pre-aggregated on the insert path by (date × model × client); all chart / Daily Detail queries hit this one table (`service_name` splits clients, latency < 3 ms). `codex_daily_model_agg` is the frozen pre-merge codex archive.
+- `daily_model_agg` -- pre-aggregated on the insert path by (date × model × client); all chart / detail-table queries hit this one table (`service_name` splits clients, latency < 3 ms). `codex_daily_model_agg` is the frozen pre-merge codex archive.
 - `raw_otlp_events` -- raw-event table + background sweeper: `raw_ttl_days` (default 5d) prunes it hourly. `codex_raw_otlp_events` is a frozen archive excluded from the TTL sweep (the migration relies on its freeze semantics); the rest of the detail tables are governed by `retention_days` (default 90d).
 
 Token accounting follows Anthropic's [Prompt caching spec](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) precisely: total input side = `input_tokens` + `cache_read_tokens` + `cache_creation_tokens`, surfaced in the UI as three columns (Uncached / Cache Read / Cache Create).
@@ -265,7 +266,7 @@ trace-exporter.otlp-grpc.endpoint = "http://localhost:4317"
 metrics-exporter.otlp-grpc.endpoint = "http://localhost:4317"
 ```
 
-Start Codex and use normally. Open the dashboard (`http://localhost:8899`) — Codex usage (migrated history + live) renders alongside Claude Code and opencode on the same page: the Request Log **Source column** labels the rows `codex`, and the Clients panel gets a codex row. The `environment = "dev"` line above is reported as the OTLP Resource attribute `env`; cc-otel stores it in the same column as Claude Code's `user.id`, so the request-log **User column** tells `dev` / `company` / `staging` / `prod` environments apart. **Codex does not report `cost_usd`** — cc-otel computes it locally from the per-token price table and writes the result into the unified pool's `cost_usd`, so the Cost KPI matches the Claude rows.
+Start Codex and use normally. Open the dashboard (`http://localhost:8899`) — Codex usage (migrated history + live) renders alongside Claude Code and opencode on the same page: the Requests **Source column** labels the rows `codex`, and the Clients panel gets a codex row. The `environment = "dev"` line above is reported as the OTLP Resource attribute `env`; cc-otel stores it in the same column as Claude Code's `user.id`, so the Requests **User column** tells `dev` / `company` / `staging` / `prod` environments apart. **Codex does not report `cost_usd`** — cc-otel computes it locally from the per-token price table and writes the result into the unified pool's `cost_usd`, so the Cost KPI matches the Claude rows.
 
 ### opencode
 
@@ -382,7 +383,7 @@ cc-otel ships with a price snapshot derived from [BerriAI/litellm](https://githu
 1. **`pricing:` in `cc-otel.yaml`** (user override, highest)
 2. **SQLite `model_pricing` table** (canonical store, survives restarts)
 
-To change a price: open the Web UI (top-right `live` → Status popup → **Pricing Table**) and add/edit/delete rows directly — saves take effect immediately. Click the in-row 💡 to look up a single model on OpenRouter on demand and prefill its prices. After a price change, click ↻ 重算历史 to trigger a server-side full recompute (status tracked, survives page refresh).
+To change a price: open the Web UI (sidebar **Data › Pricing**) and add/edit/delete rows directly — saves take effect immediately. Click the in-row 💡 to look up a single model on OpenRouter on demand and prefill its prices. After a price change, click ↻ 重算历史 to trigger a server-side full recompute (status tracked, survives page refresh).
 
 Recompute follows a single rule:
 
@@ -487,22 +488,22 @@ The security posture switches with the address:
 
 ![Web UI](./assets/images/ScreenshotDark.png)
 
-### Status Indicator
+### Sidebar and status indicator
 
-Top-right green dot + `live` indicates the SSE stream is connected. Click to open the **Server Status** panel showing DB health, OTLP receiver status, and endpoints.
+The collapsible sidebar on the left (**Ctrl+Alt+B** or the button in the brand row; a drawer on phones) holds **Views** — Overview / Sessions / Requests / Clients / Rate as full pages — and **Data** — Calendar / Pricing / Import, which open their dialogs. The green dot + `Live` in the sidebar footer means the SSE stream is connected; click it to open the **Server Status** panel showing DB health, OTLP receiver status, and endpoints.
 
-### KPI Breakdowns
+### Metric tabs
 
-Click any KPI card (Cost, Input, Output, Cache Hit, Requests) to see a per-model breakdown.
+The Cost / Tokens / Requests tabs under the page header select the main chart's metric. Each tab shows the range total, the change against the previous window of equal length (none on All time) and one context line: Cost gives `$/day · $/request`; Tokens folds in the former Input / Output / Cache Hit cards — the cache-hit ring, the `cache read / uncached / cache create / output` composition bar and `Input X (incl. cache) · Output Y`; Requests gives requests per day and tokens per request. In the Tokens tab Total = Input + Output, and Input is still `total_input_tokens` (cache read included).
 
-### Panels
+### Views
 
-| Panel | Description |
+| View | Description |
 |-------|-------------|
-| **Daily Detail** | Per-day / per-hour tables; Intraday per-bucket bar chart (5 / 10 / 15 / 30 / 60 min, up to 7 days); the **Hour of Day** subtab folds the whole range into 24 hour buckets with client / model pivot dropdowns (any span) |
+| **Overview** | The **Activity** day heatmap on top (follows the selected metric; click a day to open it); the metric tabs; the by-model chart — compact slots draw only the models with usage in each bucket, Day / Week / Month grain from 60 days on, capacity windowing with ‹ ›, and a **History** navigator under the chart whenever the range is windowed (an area thumbnail of the whole range: drag the window, pull an edge to resize, or focus it and use `+` / `-` and the arrow keys); the **Models** ranking sorted by the selected metric, where clicking a row isolates that model in the chart (a focus chip clears it), beside a Clients mini card and the latest requests; at the bottom the detail card follows the grain (Daily / Weekly / Monthly detail) with a By date / **Hour of day** switch and a model filter — Hour of day folds the whole range into 24 hour buckets; single-day views keep the Intraday per-bucket bar chart (5 / 10 / 15 / 30 / 60 min, up to 7 days) |
 | **Sessions** | Per-session Cost / Token aggregates |
-| **Clients** | Per-`service.name` totals: token composition, requests, cost, hit rate, active span, share bar (always visible; covers every client including Codex) |
-| **Request Log** | Per-model duration and **Out tok/s (avg / weighted)** summary; per-request list with TTFT; pagination bar with page-number jump |
+| **Clients** | Per-`service.name` totals with client search: token composition, requests, cost, hit rate, model count, active span and share bar, covering every client including Codex; click a row to expand the per-model breakdown for that client |
+| **Requests** | Per-model duration and **Out tok/s (avg / weighted)** summary; per-request list with TTFT; pagination bar with page-number jump |
 | **Rate** | Per-model **Token Rate over Time** line chart; Weighted / Avg, Output / Total tok/s, 5 / 15 / 30 / 60 min buckets; click legend to solo one model (**All models** to restore) |
 
 `duration_ms` is API request time only (excludes local tool execution), so tok/s reflects model output throughput. Multi-day views break lines at calendar-day boundaries; switching the date range defaults to **Today → 5 min**, **multi-day → 30 min** (overridable).

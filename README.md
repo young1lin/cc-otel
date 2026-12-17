@@ -44,17 +44,18 @@ opencode / DSH ──OTLP/HTTP(:4318)───────┘        |
 - **多客户端接入** -- Claude Code / Codex / opencode / DeepSeek Harness 共用一个实例，按来源归因（见下表）
 - **OTLP 双传输接收器** -- gRPC（`:4317`）+ OTLP/HTTP（`:4318`），同一套入库逻辑
 - **Web 仪表盘** -- Token 用量、费用明细、缓存命中率、按模型统计
-- **KPI 分项** -- 点击任意 KPI 卡片查看模型级别明细
+- **指标页签 + 模型排行** -- Cost / Tokens / Requests 三个页签驱动主图（选中即图表指标，带相对上一区间的变化）；下方模型排行按所选指标排序，点击柱子或排行行可单独聚焦某个模型
 - **实时更新** -- SSE 推送，新数据到达时自动刷新
-- **深色/浅色主题** -- 自动跟随系统偏好
-- **日期范围** -- Today、7 Days、30 Days、All Time，或自定义日期
-- **图表切换** -- Tokens、Cost、Requests 视图
+- **深色/浅色主题** -- 自动跟随系统偏好，侧栏底部的 Dark / Light 可手动切换
+- **日期范围** -- Today（下拉可回看最近几天）、7 Days、30 Days、All Time，或自定义区间
+- **长时间范围** -- 60 天以上可切 Day / Week / Month 粒度；每个时间桶只画当天有用量的模型（紧凑柱），按可读容量分窗、‹ › 翻页，下方 History 导航条可拖动 / 拉伸窗口
+- **按日热力图** -- Overview 顶部的 Activity 热力条和侧栏 Data › Calendar 弹窗按 Cost / Tokens / Requests 着色，点某一天直接跳到该日
 - **会话追踪** -- 按会话聚合费用和 Token
 - **客户端汇总（Clients）** -- 按 OTLP `service.name` 统计各客户端的 Token / 成本 / 请求数 / 命中率（直读永不清理的 `api_requests` 台账，历史全量）；点击行展开该客户端下**每个模型**的消耗明细（按总 token 倒序、含占比），随当前时间范围实时加载
 
 ![Clients 面板 -- 统一视图下的全部客户端](./assets/images/clients.png)
 - **Hour of Day 时间段透视** -- 整个区间折叠成 24 个「几点钟」桶，客户端 × 模型双维度下钻：锁模型看「谁在烧」、锁客户端看「在烧什么」、都锁看单序列明细
-- **分页跳页** -- 长表格（Request Log 等）输入页码直达任意页
+- **分页跳页** -- 长表格（Requests 等）输入页码直达任意页
 - **Token 速率图（Rate）** -- 按模型查看 Out/Total tok/s 随时间变化（加权 / 平均、5–60 min 桶；最长 7 天）
 - **在线数据库导入** -- 上传 `.db` 合并进运行中的主库，不停进程、只增不改
 - **Cursor 账单导入** -- 导入弹窗内多选上传 Cursor usage-events CSV；内容哈希去重，重复 / 重叠导出幂等，行归因 `service_name "cursor"`
@@ -72,7 +73,7 @@ opencode / DSH ──OTLP/HTTP(:4318)───────┘        |
 | **DeepSeek Harness** | OTLP/HTTP `:4318` | npm 插件（推荐）：`dsh plugin --profile web add @young1lin/dsh-cc-otel`；或 `DSH_TELEMETRY_*` 环境变量 / `cordis.patch.yml` 手工接入 | [下文](#deepseek-harness-dsh-接入) |
 
 - 所有客户端共用同一个 cc-otel 实例，数据统一落到仪表盘；请求日志的 **Source 列**逐行标注来源。
-- Codex 的历史存档（`codex_*` 表）通过一键迁移并入统一池；新上报在接收侧直接归一化写入 `api_requests`（`service_name='codex'`）。仪表盘是**单一统一视图**：KPI、图表、Sessions、Request Log、Clients、Hour of Day、Rate 全部覆盖**所有客户端**（Codex 含在内），Request Log 的 **Source 列**与 Clients 面板按 `service.name` 标注来源。旧的 `?source=` URL 参数已无意义，访问时会被静默改写为普通 URL。
+- Codex 的历史存档（`codex_*` 表）通过一键迁移并入统一池；新上报在接收侧直接归一化写入 `api_requests`（`service_name='codex'`）。仪表盘是**单一统一视图**：指标页签、图表、Sessions、Requests、Clients、Hour of Day、Rate 全部覆盖**所有客户端**（Codex 含在内），Requests 视图的 **Source 列**与 Clients 面板按 `service.name` 标注来源。旧的 `?source=` URL 参数已无意义，访问时会被静默改写为普通 URL。
 - 新客户端接入调试：`go run ./tools/otlp_dump`（双传输、只打印不落库，AI SDK span 还会打印 cc-otel 将派生的 `would_store_api_request`）。
 
 ## 安装
@@ -208,7 +209,7 @@ Claude Code 内置 OTEL SDK，通过 **OTLP**（OpenTelemetry Protocol，标准�
 SQLite（WAL 模式 + `busy_timeout`）单文件数据库：
 
 - `api_requests` / `codex_api_requests` -- 每次 API 调用一行，是最小粒度的原始事实表
-- `daily_model_agg` -- 按（日期 × 模型 × 客户端）在写入路径上同步刷新的预聚合表（典型刷新延迟 < 3 ms），Web UI 的图表和 Daily Detail 都查这一张（`service_name` 区分客户端）；`codex_daily_model_agg` 是合并前的 codex 旧存档，不再更新
+- `daily_model_agg` -- 按（日期 × 模型 × 客户端）在写入路径上同步刷新的预聚合表（典型刷新延迟 < 3 ms），Web UI 的图表和明细表都查这一张（`service_name` 区分客户端）；`codex_daily_model_agg` 是合并前的 codex 旧存档，不再更新
 - `raw_otlp_events` -- 原始事件回溯表 + 后台扫除：`raw_ttl_days`（默认 5 天）按小时清理；`codex_raw_otlp_events` 是归档表，**不参与** TTL 清理（迁移依赖其冻结语义）；其余明细表归 `retention_days`（默认 90 天）管。
 
 Token 统计严格按照 Anthropic 的 [Prompt caching 官方口径](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching)：输入侧总和 = `input_tokens` + `cache_read_tokens` + `cache_creation_tokens`，三者在 UI 上以「Uncached / Cache Read / Cache Create」三列分项展示。
@@ -263,7 +264,7 @@ trace-exporter.otlp-grpc.endpoint = "http://localhost:4317"
 metrics-exporter.otlp-grpc.endpoint = "http://localhost:4317"
 ```
 
-启动 Codex，正常使用即可。打开 dashboard (`http://localhost:8899`)，Codex 的用量（含迁移历史与新上报）与 Claude Code、OpenCode 同页展示——Request Log 的 **Source 列**标注 `codex`，Clients 面板有 codex 一行。上面的 `environment = "dev"` 会作为 OTLP Resource 属性 `env` 上报，cc-otel 将其写入与 Claude Code `user.id` 相同的字段——Request Log 的 **User 列**由此区分 `dev` / `company` / `staging` / `prod` 环境。**Codex 不上报 `cost_usd`**——cc-otel 会用本地价目表按 token 数自动算出费用并写入统一池的 `cost_usd`，Cost KPI 与 Claude 行等同。
+启动 Codex，正常使用即可。打开 dashboard (`http://localhost:8899`)，Codex 的用量（含迁移历史与新上报）与 Claude Code、OpenCode 同页展示——Requests 视图的 **Source 列**标注 `codex`，Clients 面板有 codex 一行。上面的 `environment = "dev"` 会作为 OTLP Resource 属性 `env` 上报，cc-otel 将其写入与 Claude Code `user.id` 相同的字段——Requests 视图的 **User 列**由此区分 `dev` / `company` / `staging` / `prod` 环境。**Codex 不上报 `cost_usd`**——cc-otel 会用本地价目表按 token 数自动算出费用并写入统一池的 `cost_usd`，Cost KPI 与 Claude 行等同。
 
 ### opencode 接入
 
@@ -380,7 +381,7 @@ cc-otel 内嵌了从 [BerriAI/litellm](https://github.com/BerriAI/litellm) 派�
 1. **`cc-otel.yaml` 的 `pricing:`**（用户覆盖，最高优先级）
 2. **SQLite `model_pricing` 表**（长期存储 + 跨重启）
 
-要改价：打开 Web UI（右上角 `live` → 状态弹窗 → **Pricing Table**）直接增删改查，保存即时生效；也可点行内 💡 按需从 OpenRouter 单模型查询并回填。改完价后可用 ↻ 重算历史 触发服务端全量回填（状态留存，刷新页面不重算）。
+要改价：打开 Web UI（侧栏 **Data › Pricing**）直接增删改查，保存即时生效；也可点行内 💡 按需从 OpenRouter 单模型查询并回填。改完价后可用 ↻ 重算历史 触发服务端全量回填（状态留存，刷新页面不重算）。
 
 写入逻辑只有一条规则：
 
@@ -485,22 +486,22 @@ bind_host: 0.0.0.0
 
 ![Web UI](./assets/images/ScreenshotDark.png)
 
-### 状态指示器
+### 侧边栏与状态指示器
 
-右上角绿色点 + `live` 表示 SSE 推送连接正常。点击打开 **Server Status** 面板，查看数据库健康状态、OTLP 接收器状态和端点信息。
+左侧可折叠侧边栏（**Ctrl+Alt+B** 或品牌行的按钮，手机端为抽屉）：**Views** 区是 Overview / Sessions / Requests / Clients / Rate 五个整页视图，**Data** 区的 Calendar / Pricing / Import 打开对应弹窗。侧栏底部的绿色圆点 + `Live` 表示 SSE 推送连接正常，点击打开 **Server Status** 面板，查看数据库健康状态、OTLP 接收器状态和端点信息。
 
-### KPI 分项
+### 指标页签
 
-点击任意 KPI 卡片（Cost、Input、Output、Cache Hit、Requests）查看按模型的分项数据。
+页头下方 Cost / Tokens / Requests 三个页签，选中的页签就是主图的指标。每个页签显示当前区间的总值、相对上一个等长区间的变化（All time 不显示）和一行上下文：Cost 为 `$/天 · $/请求`；Tokens 合并了原先的 Input / Output / Cache Hit 三张卡片——缓存命中率环、`cache read / uncached / cache create / output` 构成条和 `Input X (incl. cache) · Output Y`；Requests 为每天请求数和每请求 token。Tokens 页签中 Total = Input + Output，Input 仍取 `total_input_tokens`（含缓存读取）。
 
-### 面板
+### 视图
 
-| 面板 | 说明 |
+| 视图 | 说明 |
 |------|------|
-| **Daily Detail** | 按日 / 按小时明细；Intraday 按桶柱状图（5 / 10 / 15 / 30 / 60 分钟，最长 7 天）；**Hour of Day** 子视图把整段区间折叠成 24 个小时桶，客户端 / 模型下拉切换透视（任意跨度可用） |
+| **Overview** | 顶部 **Activity** 按日热力条（跟随当前指标，点某天直接打开）；指标页签；「按模型」主图——紧凑柱：每个时间桶只画当天有用量的模型，60 天以上可切 Day / Week / Month 粒度，按可读容量分窗（‹ › 翻页），窗口化时图下出现 **History** 导航条（整段区间的面积缩略图，拖动窗口或拉边缘缩放，聚焦后 `+` / `-` 和方向键可用）；**Models** 排行按所选指标排序，点击行在图中单独聚焦该模型（焦点芯片可清除），旁边是 Clients 迷你卡和最近请求；最下方的明细卡随粒度命名（Daily / Weekly / Monthly detail），By date / **Hour of day** 切换 + 模型筛选——Hour of day 把整段区间折叠成 24 个小时桶；单日视图保留 Intraday 按桶柱状图（5 / 10 / 15 / 30 / 60 分钟，最长 7 天） |
 | **Sessions** | 按会话聚合 Cost / Token |
-| **Clients** | 按 `service.name` 的客户端汇总表：Token 构成、请求数、成本、命中率、活跃区间、占比条（始终可见，覆盖含 Codex 在内的全部客户端） |
-| **Request Log** | 按模型耗时与 **Out tok/s（平均 / 加权）** 汇总；单条请求列表含 TTFT；分页条支持页码直达 |
+| **Clients** | 按 `service.name` 的客户端汇总表（支持搜索）：Token 构成、请求数、成本、命中率、模型数、活跃区间、占比条，覆盖含 Codex 在内的全部客户端；点击行展开该客户端下每个模型的消耗明细 |
+| **Requests** | 按模型耗时与 **Out tok/s（平均 / 加权）** 汇总；单条请求列表含 TTFT；分页条支持页码直达 |
 | **Rate** | 各模型 **Token Rate over Time** 折线图；Weighted / Avg、Output / Total tok/s、5 / 15 / 30 / 60 min 桶；点击图例可 solo 单模型（**All models** 恢复） |
 
 `duration_ms` 为 API 请求耗时（不含本地工具执行），故 tok/s 反映模型输出吞吐而非含 tool 的端到端时间。多天视图按自然日断开折线，避免跨夜斜线；切换日期范围时默认 **Today → 5 min**、**多天 → 30 min**（可手动改）。
@@ -573,7 +574,7 @@ DurationMs: parseAttrInt(attrs, "duration_ms"),
 TTFTMs:     parseAttrInt(attrs, "ttft_ms"),
 ```
 
-之后 `Event` 会被转换为 `APIRequest` 并写入 SQLite（`api_requests.duration_ms`），用于 Request Log / Sessions / Dashboard 等查询。
+之后 `Event` 会被转换为 `APIRequest` 并写入 SQLite（`api_requests.duration_ms`），用于 Requests / Sessions / Overview 等视图查询。
 
 ### 2) Claude Code 侧：`duration_ms` 的计算口径（源码）
 
