@@ -55,8 +55,8 @@ The dashboard shell follows `docs/internal/design/ui-shell-redesign.md` (v2, app
   - Light: 1440 with the rail and the Cost metric (`51-shell-light-rail.png`), 960 and 320 without horizontal overflow.
   - 960 rail (`43-tablet-960.png`), 390 (`52-shell-mobile.png`, `55-phone-top.png`).
   - Sessions, Requests, Clients and Rate pages inside the shell (`30`-`33`).
-- Data reconciliation on the dev DB: Week buckets total 56,192,341,701 tokens / $20,770.73 / 474,325 requests, equal to `/api/daily?granularity=month` and to `/api/dashboard`. November: Input 15,145,971,634 and Output 147,701,935 match the dashboard; the delta compares against October 2-31 ($3,597.32, +52.1%).
-- Hover check on a Day bar (glm-5.4, November 28): Total 944.0M = Input 936.9M + Output 7.2M, Input = Uncached 47.9M + Cache Read 888.9M + Cache Create 0, Requests 7,598, Cost $329.70, equal to the detail row (`56-tooltip.png`).
+- Data reconciliation on the dev DB: the Week buckets' token, cost and request totals equal `/api/daily?granularity=month` and `/api/dashboard` (three-way match; personal figures withheld). The November Input and Output match the dashboard, and the delta compares against October 2-31 (+52.1%).
+- Hover check on a Day bar (glm-5.4, November 28): Total = Input + Output and Input = Uncached + Cache Read + Cache Create hold on the tooltip's own figures, and Requests / Cost equal the detail row (`56-tooltip.png`); figures withheld.
 - Bar click isolates the model (chip, `aria-pressed` on the ranking row), and the chip clears it (`23-isolated.png`). Synthetic canvas events do not reach zrender; the check used real pointer events on the coordinates of the rendered rect.
 - Sidebar: toggle and Ctrl+Alt+B at 1440 (main 232 <-> 64 px, chart re-laid out), preference survives reload, no trigger inside a text field or an open dialog; drawer Escape and scrim close with focus back on the menu button.
 - History navigator: window stepping with the buttons and the keyboard (Home / End / arrows), slider `aria-valuemin` 26 / `max` 90, drag with the pointer.
