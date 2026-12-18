@@ -94,6 +94,8 @@ controls, interaction, motion, accessibility, and the standard of finish.
 Production directory: `~/.cc-otel/` (binary, config, database, and logs all in one directory). Since v0.1.0 this is decoupled from Claude Code; a pre-v0.1.0 `~/.claude/cc-otel/` install is migrated automatically on first run of the new binary (`internal/config/config.go` `migrateLegacyDataDir`).
 Development directory: `./bin/` (make build output, for local debugging)
 
+Production binary upgrades go through the release skill's Track B (rehearsal on a `VACUUM INTO` snapshot, then stop -> copy -> SHA256-verify -> start). Never hold a `System.Diagnostics.Process` object for the old daemon across `stop` and `Copy-Item`: a live handle keeps the dead process's image file locked, the copy fails with a sharing violation and production stays down (2026-12-18, DP-02 variant).
+
 Environment variables are configured in `~/.claude/settings.json` under `env`, automatically effective for all Claude Code sessions.
 
 ## Commands

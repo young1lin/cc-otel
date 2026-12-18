@@ -20,6 +20,14 @@ image; the daemon restarted on the OLD binary. Detected only because
 Rule: binary swap order is **stop -> copy -> SHA256-verify -> start**, always
 hash-compare source vs destination, and treat an empty `version` as "wrong binary",
 not "new version without a version string".
+Variant (2026-12-18, v0.3.0 rollout): `stop` succeeded, yet `Copy-Item` over the exe
+failed with a sharing violation and no cc-otel process was running. The pwsh session
+had taken its before-facts with `Get-Process -Id <pid>` and never disposed the object:
+a live `System.Diagnostics.Process` handle keeps the dead process object — and its
+image file — alive. About two minutes of production downtime; a fresh process copied
+on the first try. Rule: take before-facts with `Get-CimInstance Win32_Process` or in
+a separate call, never hold a Process object across stop -> copy, and on a failed
+copy restart the still-installed binary instead of polling the port.
 
 ## DP-03 — PowerShell bare-JSON-array trap
 

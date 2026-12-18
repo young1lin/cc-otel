@@ -169,6 +169,17 @@ Copy-Item bin\cc-otel-new.exe "$dir\cc-otel.exe" -Force
 & "$dir\cc-otel.exe" start
 ```
 
+Handle trap (2026-12-18, v0.3.0 rollout — DP-02 variant): the session that runs
+`stop` must not hold a `System.Diagnostics.Process` object for the old daemon; a
+`Get-Process -Id <pid>` taken for a status line is enough. A live handle keeps the
+dead process object — and with it its image file — alive, so `Copy-Item` over
+`cc-otel.exe` fails with a sharing violation while no cc-otel process is running.
+Production was down for about two minutes; a fresh pwsh process copied on the first
+try. Take the before-facts with `Get-CimInstance Win32_Process` (no handle) or in a
+separate call, and when the copy fails do not poll a dead port: `start` the still
+installed old binary at once (service is back on the previous version), then copy
+from a fresh process and repeat stop -> copy -> verify -> start.
+
 ### 3.3 Smoke matrix (all green or roll back)
 
 - GET /api/status -> version matches, db_ok true; **empty version = wrong binary (#R1)**.
