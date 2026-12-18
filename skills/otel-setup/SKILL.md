@@ -2,12 +2,12 @@
 name: otel-setup
 description: |
   Use when the user asks about setting up OTEL telemetry for Claude Code,
-  Codex, opencode, or DeepSeek Harness (dsh); configuring cc-otel;
+  Codex, opencode, DeepSeek Harness (dsh), or Antigravity; configuring cc-otel;
   troubleshooting telemetry data collection; or understanding their token
   usage through the cc-otel dashboard.
   Trigger with "set up telemetry", "configure otel", "token dashboard",
   "cc-otel not working", "no data in dashboard", "send opencode usage to
-  cc-otel", "dsh telemetry", "deepseek harness telemetry".
+  cc-otel", "dsh telemetry", "deepseek harness telemetry", "antigravity telemetry".
 ---
 
 # CC-OTEL Setup & Troubleshooting
@@ -15,7 +15,7 @@ description: |
 ## What is CC-OTEL
 
 CC-OTEL is a self-hosted OTLP receiver (gRPC **and** HTTP) + Web dashboard for token usage and cost tracking.
-Default source is **Claude Code**; also supports **Codex**, **opencode**, and **DeepSeek Harness** (see below).
+Default source is **Claude Code**; also supports **Codex**, **opencode**, **DeepSeek Harness**, and **Antigravity** (see below).
 
 Architecture:
 ```
@@ -119,7 +119,7 @@ Config, DB, PID and log files all live in that one directory: `cc-otel.yaml`, `c
 
 ## Other Tool Sources
 
-cc-otel also receives telemetry from **Codex**, **opencode**, and **DeepSeek Harness**.
+cc-otel also receives telemetry from **Codex**, **opencode**, **DeepSeek Harness**, and **Antigravity** (via hook bridge).
 When the user asks about configuring one, read the corresponding guide in this folder:
 
 | Tool | Transport | Endpoint to configure | Setup Guide |
@@ -127,6 +127,7 @@ When the user asks about configuring one, read the corresponding guide in this f
 | Codex | OTLP gRPC | `http://localhost:4317` | [`codex-setup.md`](codex-setup.md) |
 | opencode | OTLP HTTP | `http://localhost:4318` (base url — SDK appends `/v1/traces`) | [`opencode-setup.md`](opencode-setup.md) |
 | DeepSeek Harness | OTLP HTTP | `http://localhost:4318/v1/logs` (full path) | [`dsh-setup.md`](dsh-setup.md) |
+| Antigravity | OTLP HTTP (hook) | `http://127.0.0.1:4318/v1/logs` (`CC_OTEL_OTLP_URL`) | [`antigravity-setup.md`](antigravity-setup.md) |
 
 The endpoint forms genuinely differ and are the most common setup mistake — opencode
 wants the **base** url because its SDK appends the signal path, while DSH wants the
@@ -137,7 +138,7 @@ Where the data lands:
 | Tool | Tables | Dashboard view |
 |------|--------|----------------|
 | Codex | unified pool (`api_requests`, `service_name='codex'`; legacy `codex_*` archive merges via one-click migration) | unified view, **Source** column |
-| opencode, DeepSeek Harness | shared unified tables, tagged by `service_name` | unified view, **Source** column |
+| opencode, DeepSeek Harness, Antigravity | shared unified tables, tagged by `service_name` | unified view, **Source** column |
 
 Since the AllClient merge every client — Codex included — is normalized into the
 Claude Code shape and shares one unified pool, distinguished by the `service_name`

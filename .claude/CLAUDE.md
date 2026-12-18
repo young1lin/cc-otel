@@ -354,6 +354,8 @@ AI-SDK clients report token usage on GenAI **spans** rather than log records. `i
 
 Note the OTLP/HTTP shim decompresses `Content-Encoding: gzip`, which DSH's shipped exporter config requires. Do not drop that: a gzipped export decodes as garbage without it, and the client still sees a rejection rather than silent loss only because decode failure returns 400.
 
+**Antigravity** (App / IDE / `agy` CLI) ships no native OTLP exporter; `scripts/antigravity-usage-hook.py` attaches to `PostInvocation` / `Stop` hooks (`~/.gemini/config/hooks.json`), enforces Antigravity-only validation (camelCase hook fields + `~/.gemini/antigravity{,-cli,-ide}/brain/<conversationId>/` containment + Antigravity step schema), strips prompt/tool text, and posts usage-only `api_request` logs (`request_id = agyb-<conversationId>-s<step_index>`, `service.name = "antigravity"`) to `:4318/v1/logs` with per-conversation locked cursors under `~/.gemini/state/cc-otel-hook/` committed only after HTTP `2xx`. Note Windows `cmd /c` spawns hooks without `PYTHONUTF8=1`, so stdin must be read as raw UTF-8 bytes.
+
 ### Pricing (cost recompute)
 
 The `internal/pricing` package owns per-model `cost_usd` recompute. The rule is a **pair** — `pricing.IsUpstreamAuthoritative(service_name, model)`:

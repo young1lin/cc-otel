@@ -4,6 +4,12 @@
 
 本项目采用轻量更新日志格式（参考 Keep a Changelog），适合快速迭代的小工具。
 
+## [Unreleased]
+
+### 新增
+
+- **Antigravity 用量 hook（仅限 Antigravity）**：新增零依赖 Python 钩子脚本 `scripts/antigravity-usage-hook.py`（附单元测试 `scripts/antigravity-usage-hook_test.py` 与接入指南 `skills/otel-setup/antigravity-setup.md`），挂载 Antigravity 的 `PostInvocation` / `Stop` 事件并增量读取 `transcript_full.jsonl`（或 `transcript.jsonl`），以 `service.name="antigravity"` 上报到 `:4318/v1/logs`。脚本包含三层 Antigravity 专用校验（camelCase hook 契约、`~/.gemini/antigravity*` 目录隔离防穿越、步骤格式校验），在 Windows 下以 UTF-8 字节流解码 stdin，剥离所有 prompt/工具正文，并将分会话游标放在 `~/.gemini/state/cc-otel-hook/` 仅在 HTTP `2xx` 且零拒收后提交。
+
 ## [v0.3.0] - 2026-12-18
 
 ### 新增

@@ -71,6 +71,7 @@ opencode / DSH ──OTLP/HTTP(:4318)───────┘        |
 | **Codex CLI** | OTLP gRPC `:4317` | `[otel]` block in `~/.codex/config.toml` | [below](#codex-cli) |
 | **opencode** | OTLP/HTTP `:4318` | toggle in `opencode.jsonc` + `OTEL_EXPORTER_OTLP_ENDPOINT` env var | [below](#opencode) |
 | **DeepSeek Harness** | OTLP/HTTP `:4318` | npm plugin (recommended): `dsh plugin --profile web add @young1lin/dsh-cc-otel`; or `DSH_TELEMETRY_*` env vars / `cordis.patch.yml` | [below](#deepseek-harness-dsh) |
+| **Antigravity** | OTLP/HTTP `:4318` (hook) | `python scripts/antigravity-usage-hook.py --install` writes `~/.gemini/config/hooks.json` | [below](#antigravity) |
 
 - Every client shares the same cc-otel instance; the request log's **Source column** labels each row.
 - Codex's legacy archive (`codex_*` tables) merges into the unified pool via the one-click migration; live reports are normalized into `api_requests` (`service_name='codex'`) at ingest. The dashboard is **ONE unified view**: metric tabs, charts, Sessions, Requests, Clients, Hour of Day and Rate cover **every client** (Codex included), with the Requests **Source column** and the Clients panel attributing rows by `service.name`. The legacy `?source=` URL parameter is meaningless now and is silently rewritten away.
@@ -375,6 +376,25 @@ Start DSH and chat normally. Since dsh 0.1.5, `FEEDBACK_ONLY` **does not upload 
 | Server logs `malformed OTLP payload` | cc-otel too old: DSH always sends `compression: gzip`; decompression needs v0.1.0+ |
 
 > **⚠️ Privacy**: the feedback-triggered upload ships your complete session content (prompts, tool output, file contents) to the endpoint above. cc-otel stores only tokens and cost — no body is persisted (`raw_otlp_events` stays empty) — but the data does traverse the connection; keep it pointed at localhost. `tools/dsh_ingest` reads local files only; nothing leaves the machine.
+
+### Antigravity
+
+Google Antigravity (App, IDE, and `agy` CLI) has no built-in OpenTelemetry exporter. This repository includes a zero-dependency Python hook script, [`scripts/antigravity-usage-hook.py`](./scripts/antigravity-usage-hook.py), that registers on Antigravity's `PostInvocation` and `Stop` lifecycle events, sweeps new model steps from `transcript_full.jsonl` (or `transcript.jsonl`), and posts OTLP/HTTP JSON records to `:4318/v1/logs` (Resource `service.name` defaults to `antigravity`, labeled `antigravity` in the Source column).
+
+**Install (one command):**
+
+```bash
+python scripts/antigravity-usage-hook.py --install
+```
+
+Restart Antigravity / `agy` so `~/.gemini/config/hooks.json` reloads (hooks fire only in trusted workspaces). On Windows, Antigravity invokes hook commands through `cmd /c`, so neither your Python binary path nor the script path may contain spaces. Run `python scripts/antigravity-usage-hook.py --uninstall` to remove the entry (preserving a backup).
+
+**Antigravity-only guard & privacy:**
+
+- **Three-layer Antigravity-only check**: accepts only Antigravity's camelCase hook payloads (`hookEventName` in `PostInvocation` / `Stop` with `conversationId`, `transcriptPath`, and `artifactDirectoryPath`), enforces path containment inside `~/.gemini/antigravity*` `brain/<conversationId>/` (blocking `..` traversal, vanilla Gemini CLI, Claude Code, and CodeBuddy payloads), and parses only Antigravity step ledger rows.
+- **Usage numbers only**: strips `lastUserInput` and tool output immediately before spooling; exports only token counts, model names, timestamps, `conversationId`, and `step_index`. Runtime state (spools and per-conversation cursors) stays under `~/.gemini/state/cc-otel-hook/`, outside the repository.
+- **Idempotent & fail-safe**: per-conversation cursors advance only after HTTP `2xx` with zero rejected records, and `request_id = agyb-<conversationId>-s<step_index>` deduplicates retries on cc-otel's unique index; `--replay-failed` retries failed spools and `--backfill` sweeps existing transcripts. Set `CC_OTEL_OTLP_URL` to override the endpoint (e.g., `http://127.0.0.1:14318/v1/logs` for dev).
+- **Cost**: Antigravity is subscription-based and the bundled pricing seed ships no Gemini entries, so cost shows `$0` by default; add per-model rates in the Web UI Pricing Table and click ↻ Recompute history if you want estimated API costs. See [`skills/otel-setup/antigravity-setup.md`](./skills/otel-setup/antigravity-setup.md).
 
 ## Pricing table & non-Claude cost recompute
 

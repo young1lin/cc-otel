@@ -4,6 +4,12 @@
 
 This project follows a lightweight changelog format (Keep a Changelog inspired), optimized for a small, fast-moving tool.
 
+## [Unreleased]
+
+### Added
+
+- **Antigravity usage hook (Antigravity-only)**: added a zero-dependency Python hook script `scripts/antigravity-usage-hook.py` (with unit tests `scripts/antigravity-usage-hook_test.py` and setup guide `skills/otel-setup/antigravity-setup.md`) for Antigravity `PostInvocation` / `Stop` events, sweeping `transcript_full.jsonl` (or `transcript.jsonl`) and posting `api_request` logs to `:4318/v1/logs` with `service.name="antigravity"`. Enforces three-layer Antigravity-only validation (camelCase hook contract, `~/.gemini/antigravity*` path containment, and Antigravity step schema), decodes stdin as UTF-8 bytes on Windows, strips prompts/tool I/O, and commits per-conversation cursors under `~/.gemini/state/cc-otel-hook/` only after HTTP `2xx` with zero rejected records.
+
 ## [v0.3.0] - 2026-12-18
 
 ### Added

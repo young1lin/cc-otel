@@ -71,6 +71,7 @@ opencode / DSH ──OTLP/HTTP(:4318)───────┘        |
 | **Codex CLI** | OTLP gRPC `:4317` | `~/.codex/config.toml` 加 `[otel]` 段 | [下文](#codex-cli-接入) |
 | **opencode** | OTLP/HTTP `:4318` | `opencode.jsonc` 开关 + `OTEL_EXPORTER_OTLP_ENDPOINT` 环境变量 | [下文](#opencode-接入) |
 | **DeepSeek Harness** | OTLP/HTTP `:4318` | npm 插件（推荐）：`dsh plugin --profile web add @young1lin/dsh-cc-otel`；或 `DSH_TELEMETRY_*` 环境变量 / `cordis.patch.yml` 手工接入 | [下文](#deepseek-harness-dsh-接入) |
+| **Antigravity** | OTLP/HTTP `:4318`（Hook） | `python scripts/antigravity-usage-hook.py --install` 写入 `~/.gemini/config/hooks.json` | [下文](#antigravity-接入) |
 
 - 所有客户端共用同一个 cc-otel 实例，数据统一落到仪表盘；请求日志的 **Source 列**逐行标注来源。
 - Codex 的历史存档（`codex_*` 表）通过一键迁移并入统一池；新上报在接收侧直接归一化写入 `api_requests`（`service_name='codex'`）。仪表盘是**单一统一视图**：指标页签、图表、Sessions、Requests、Clients、Hour of Day、Rate 全部覆盖**所有客户端**（Codex 含在内），Requests 视图的 **Source 列**与 Clients 面板按 `service.name` 标注来源。旧的 `?source=` URL 参数已无意义，访问时会被静默改写为普通 URL。
@@ -373,6 +374,25 @@ npx @deepseek-ai/dsh web
 | 服务端报 `malformed OTLP payload` | cc-otel 版本过旧：DSH 默认 `compression: gzip`，需要 v0.1.0+ 才会解压 |
 
 > **⚠️ 隐私**: 显式反馈触发的上传会把完整会话内容（提示词、工具输出、文件内容）发到上面配置的端点。cc-otel 只保存 token 与费用、不落库任何正文（`raw_otlp_events` 也为空），但数据确实经过了这个连接——请保持指向 localhost。`tools/dsh_ingest` 补录只读本机文件，数据不出本机。
+
+### Antigravity 接入
+
+Google Antigravity（桌面版、IDE 插件与 `agy` CLI）没有内置 OTLP 导出，本仓库提供了零依赖的 Python 钩子脚本 [`scripts/antigravity-usage-hook.py`](./scripts/antigravity-usage-hook.py)，挂载在 Antigravity 的 `PostInvocation` 与 `Stop` 生命周期事件上，按行游标增量读取 `transcript_full.jsonl`（或 `transcript.jsonl`）中的模型步骤，以 OTLP/HTTP JSON 发给 `:4318/v1/logs`（Resource `service.name` 默认 `antigravity`，仪表盘 Source 列标注为 `antigravity`）。
+
+**安装（一条命令）：**
+
+```bash
+python scripts/antigravity-usage-hook.py --install
+```
+
+安装后重启 Antigravity / `agy` 使 `~/.gemini/config/hooks.json` 生效（仅在受信任工作区触发）。Windows 下 Antigravity 通过 `cmd /c` 执行 hook 命令，Python 与脚本路径中不能包含空格。卸载可运行 `python scripts/antigravity-usage-hook.py --uninstall`（保留备份）。
+
+**仅限 Antigravity 使用与隐私说明：**
+
+- **三层 Antigravity 专用校验**：仅接受 Antigravity 的 camelCase hook payload（`hookEventName` 仅限 `PostInvocation` / `Stop`，且包含 `conversationId`、`transcriptPath`、`artifactDirectoryPath`），路径必须在 `~/.gemini/antigravity*` 的 `brain/<conversationId>/` 内（拒绝 `..` 路径穿越及普通 Gemini CLI / Claude Code / CodeBuddy 格式），transcript 仅解析 Antigravity 模型步骤结构。
+- **脱敏只传数字**：入口即丢弃 `lastUserInput` 等文本字段，只提取并上报 token 计数、模型名、时间戳、`conversationId` 与 `step_index`；运行态（spool 与分会话游标）落在 `~/.gemini/state/cc-otel-hook/`，不写入仓库目录。
+- **幂等与失败兜底**：游标仅在接收端返回 HTTP `2xx` 且零拒收后才推进，重复扫盘由 `request_id = agyb-<conversationId>-s<step_index>` 在 cc-otel 唯一索引上去重；`--replay-failed` 可重放失败队列，`--backfill` 可补扫已有会话日志。环境变量 `CC_OTEL_OTLP_URL` 可重定向端点（如 dev 实例 `http://127.0.0.1:14318/v1/logs`）。
+- **费用说明**：Antigravity 按订阅配额计费且快照不含 Gemini 价格，默认显示 `$0`；如需估算 API 成本，可在 Web UI 价目表添加对应模型单价后点 ↻ 重算历史。详见 [`skills/otel-setup/antigravity-setup.md`](./skills/otel-setup/antigravity-setup.md)。
 
 ## 价格表与非 Claude 模型重算
 
