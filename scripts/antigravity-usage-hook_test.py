@@ -117,7 +117,15 @@ class AntigravityOnlyGuardTests(unittest.TestCase):
         })
         self.assertNotIn("lastUserInput", sanitized)
         self.assertNotIn("result", sanitized)
+        # The local spool keeps the raw id; the wire record carries the base model.
         self.assertEqual(sanitized["modelName"], "gemini-4-neon-xhigh")
+        recs = hook.map_transcript_steps(sanitized, [{
+            "step_index": 1, "created_ns": 1, "model": "",
+            "input_tokens": 1, "output_tokens": 1,
+            "cache_read_tokens": 0, "cache_creation_tokens": 0,
+        }])
+        wire_model = next(a["value"]["stringValue"] for a in recs[0]["attributes"] if a["key"] == "model")
+        self.assertEqual(wire_model, "gemini-4-neon")
 
     def test_service_name_never_routes_to_codex(self):
         self.assertEqual(hook.resolve_service_name("codex-wrapper"), "antigravity")
@@ -147,6 +155,28 @@ class StdinAndTranscriptTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0)
         self.assertEqual(res.stdout.strip(), b"{}")
+
+    def test_normalize_model_strips_thinking_levels_only(self):
+        cases = {
+            "gemini-3.8-flash-high": "gemini-3.8-flash",
+            "gemini-3.8-flash-low": "gemini-3.8-flash",
+            "gemini-3.8-flash-medium": "gemini-3.8-flash",
+            "gemini-4-neon-xhigh": "gemini-4-neon",
+            "gemini-4-hydrogen-xhigh": "gemini-4-hydrogen",
+            "gpt-5.2-minimal": "gpt-5.2",
+            " claude-sonnet-4-6 ": "claude-sonnet-4-6",
+            # Name parts that merely look like modes stay untouched.
+            "gemini-3-flash-preview": "gemini-3-flash-preview",
+            "gemini-2.5-flash-lite-preview-06-17": "gemini-2.5-flash-lite-preview-06-17",
+            "gemini-flash-latest": "gemini-flash-latest",
+            "auto": "auto",
+            "unknown": "unknown",
+            "high": "high",
+            "": "",
+            None: "",
+        }
+        for raw, want in cases.items():
+            self.assertEqual(hook.normalize_model(raw), want, msg=repr(raw))
 
     def test_per_step_model_partial_line_and_non_antigravity_step_ignored(self):
         with tempfile.TemporaryDirectory() as td:
@@ -179,7 +209,8 @@ class StdinAndTranscriptTests(unittest.TestCase):
                 {"conversationId": "conv-steps", "modelName": "auto"}, steps)
             models = [next(a["value"]["stringValue"] for a in r["attributes"] if a["key"] == "model")
                       for r in recs]
-            self.assertEqual(models, ["gemini-4-neon-xhigh", "gemini-4-hydrogen-xhigh"])
+            # Per-step attribution survives; thinking-level suffixes do not.
+            self.assertEqual(models, ["gemini-4-neon", "gemini-4-hydrogen"])
             durations = [next(int(a["value"]["intValue"]) for a in r["attributes"] if a["key"] == "duration_ms")
                          for r in recs]
             self.assertEqual(durations, [0, 5000])

@@ -8,7 +8,7 @@
 
 ### 新增
 
-- **Antigravity 用量 hook（仅限 Antigravity）**：新增零依赖 Python 钩子脚本 `scripts/antigravity-usage-hook.py`（附单元测试 `scripts/antigravity-usage-hook_test.py` 与接入指南 `skills/otel-setup/antigravity-setup.md`），挂载 Antigravity 的 `PostInvocation` / `Stop` 事件并增量读取 `transcript_full.jsonl`（或 `transcript.jsonl`），以 `service.name="antigravity"` 上报到 `:4318/v1/logs`。脚本包含三层 Antigravity 专用校验（camelCase hook 契约、`~/.gemini/antigravity*` 目录隔离防穿越、步骤格式校验），在 Windows 下以 UTF-8 字节流解码 stdin，剥离所有 prompt/工具正文，并将分会话游标放在 `~/.gemini/state/cc-otel-hook/` 仅在 HTTP `2xx` 且零拒收后提交。
+- **Antigravity 用量 hook（仅限 Antigravity）**：新增零依赖 Python 钩子脚本 `scripts/antigravity-usage-hook.py`（附单元测试 `scripts/antigravity-usage-hook_test.py` 与接入指南 `skills/otel-setup/antigravity-setup.md`），挂载 Antigravity 的 `PostInvocation` / `Stop` 事件并增量读取 `transcript_full.jsonl`（或 `transcript.jsonl`），以 `service.name="antigravity"` 上报到 `:4318/v1/logs`。脚本包含三层 Antigravity 专用校验（camelCase hook 契约、`~/.gemini/antigravity*` 目录隔离防穿越、步骤格式校验），在 Windows 下以 UTF-8 字节流解码 stdin，剥离所有 prompt/工具正文，并将分会话游标放在 `~/.gemini/state/cc-otel-hook/` 仅在 HTTP `2xx` 且零拒收后提交。发送前剥离模型 ID 末尾的思考等级段（`gemini-3.8-flash-high` / `gemini-4-neon-xhigh` → `gemini-3.8-flash` / `gemini-4-neon`；仅整段匹配 `-minimal` / `-low` / `-medium` / `-high` / `-xhigh`，`flash` 等名称部分不受影响），同一模型在仪表盘与价目表中保持一行。
 
 ## [v0.3.0] - 2026-12-18
 

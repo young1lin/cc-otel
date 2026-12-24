@@ -52,4 +52,5 @@ python scripts/antigravity-usage-hook.py --backfill
 ## Differences from Claude Code
 
 - **Cost shows `$0` by default**: Antigravity is subscription-based and reports no `cost_usd`, and the bundled pricing seed ships no Gemini entries. To display estimated API cost, add per-model rates in the Web UI Pricing Table modal (or `pricing:` in `cc-otel.yaml`) and click ↻ 重算历史.
+- **Model names carry no thinking level**: Antigravity appends the thinking level to the model id (`gemini-3.8-flash-high`, `gemini-4-neon-xhigh`). The hook strips the trailing `-minimal` / `-low` / `-high` / `-medium` / `-xhigh` segment (whole-segment match only) and reports the base model (`gemini-3.8-flash`), so one Pricing Table entry covers every level and the dashboard shows one row per model.
 - **Duration is turn-to-turn**: transcript timestamps have 1-second resolution, so `duration_ms` measures elapsed time from the previous model step (`0` for the first step of a conversation); `ttft_ms` stays `0`.

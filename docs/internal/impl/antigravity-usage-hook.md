@@ -30,3 +30,11 @@
 - `go test ./...`: all packages passed (`cmd/cc-otel`, `internal/api`, `internal/config`, `internal/cursorimport`, `internal/db`, `internal/dbmerge`, `internal/pricing`, `internal/receiver`, `internal/recompute`, `tools/dsh_ingest`, `tools/merge_bin_global/import_global`, `tools/merge_bin_global/verify_merge`; cached unchanged: `internal/logrotate`, `tools/merge_bin_global/export_bin`, `tools/merge_bin_global/run_merge`).
 - Dev E2E (`14318`/`18899`, temp DB): synthetic Claude snake_case payload exited `0` with `{}` and inserted 0 rows; synthetic Antigravity `Stop` payload (`modelName: "auto"`, Chinese `lastUserInput`, step `model: "gemini-4-hydrogen-xhigh"`) landed 1 `api_requests` row (`service_name="antigravity"`, `request_id="agyb-e2e-agy-conv-001-s2"`, `input_tokens=1234`, `cache_read_tokens=789`, `output_tokens=56`).
 - Privacy scan (`git diff` + untracked new files) & `gofmt -l cmd internal tools`: zero hits, zero drift.
+
+## Follow-up (2026-12-24): thinking-level suffixes stripped from the reported model
+
+- Spec: the addendum in `docs/internal/design/antigravity-usage-hook.md`.
+- `scripts/antigravity-usage-hook.py`: added `MODEL_MODE_SEGMENTS` and `normalize_model`; applied in `map_transcript_steps` to the per-step `model` and to the `modelName` fallback. Wire shape and `request_id` are otherwise unchanged.
+- `scripts/antigravity-usage-hook_test.py`: new `test_normalize_model_strips_thinking_levels_only` (the thinking ladder, surrounding whitespace, and names that must survive: `flash`, `lite-preview-06-17`, `-latest`, `auto`, `unknown`, a bare `high`, empty / `None`); the per-step test now expects `gemini-4-neon` / `gemini-4-hydrogen`; the spool test pins that the local spool keeps the raw id while the wire record carries the base model.
+- Docs: Antigravity bullets in `README.md` / `README_en-US.md`, the `[Unreleased]` entries in `CHANGELOG.md` / `CHANGELOG_EN.md`, `skills/otel-setup/antigravity-setup.md`, and `.claude/CLAUDE.md`.
+- Evidence: `python -B -W error scripts/antigravity-usage-hook_test.py -v` -> `Ran 9 tests ... OK` with zero warnings.

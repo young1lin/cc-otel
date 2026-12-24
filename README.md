@@ -391,6 +391,7 @@ python scripts/antigravity-usage-hook.py --install
 
 - **三层 Antigravity 专用校验**：仅接受 Antigravity 的 camelCase hook payload（`hookEventName` 仅限 `PostInvocation` / `Stop`，且包含 `conversationId`、`transcriptPath`、`artifactDirectoryPath`），路径必须在 `~/.gemini/antigravity*` 的 `brain/<conversationId>/` 内（拒绝 `..` 路径穿越及普通 Gemini CLI / Claude Code / CodeBuddy 格式），transcript 仅解析 Antigravity 模型步骤结构。
 - **脱敏只传数字**：入口即丢弃 `lastUserInput` 等文本字段，只提取并上报 token 计数、模型名、时间戳、`conversationId` 与 `step_index`；运行态（spool 与分会话游标）落在 `~/.gemini/state/cc-otel-hook/`，不写入仓库目录。
+- **模型名去掉思考等级**：Antigravity 会把思考等级拼进模型 ID（`gemini-3.8-flash-high`、`gemini-4-neon-xhigh`），钩子在发送前剥离末尾的 `-minimal` / `-low` / `-medium` / `-high` / `-xhigh` 档位段（仅整段匹配，`flash`、`lite` 等名称部分不受影响），上报基础模型 `gemini-3.8-flash`，同一模型在仪表盘与价目表中保持一行；`request_id` 不含模型名，去重不受影响。
 - **幂等与失败兜底**：游标仅在接收端返回 HTTP `2xx` 且零拒收后才推进，重复扫盘由 `request_id = agyb-<conversationId>-s<step_index>` 在 cc-otel 唯一索引上去重；`--replay-failed` 可重放失败队列，`--backfill` 可补扫已有会话日志。环境变量 `CC_OTEL_OTLP_URL` 可重定向端点（如 dev 实例 `http://127.0.0.1:14318/v1/logs`）。
 - **费用说明**：Antigravity 按订阅配额计费且快照不含 Gemini 价格，默认显示 `$0`；如需估算 API 成本，可在 Web UI 价目表添加对应模型单价后点 ↻ 重算历史。详见 [`skills/otel-setup/antigravity-setup.md`](./skills/otel-setup/antigravity-setup.md)。
 

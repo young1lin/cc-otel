@@ -24,6 +24,9 @@ Design invariants:
   - Antigravity-only: rejects non-Antigravity payloads (e.g. Claude Code / CodeBuddy
     snake_case schemas, vanilla Gemini CLI paths, or paths outside ~/.gemini/antigravity*).
   - Privacy-first: never persists `lastUserInput`, prompts, or tool results.
+  - Model identity: thinking-level suffixes Antigravity bakes into the model id
+    (`gemini-3.8-flash-high`, `gemini-4-neon-xhigh`) are stripped before export,
+    so one model stays one dashboard row (`normalize_model`).
   - Fail-open: hook mode always outputs `{}` and exits 0 so it never blocks a turn.
   - At-least-once safe: per-conversation cursor commits ONLY after HTTP 2xx with
     zero rejected records; cc-otel deduplicates on deterministic `request_id`.
@@ -50,6 +53,13 @@ HOOK_KEY = "cc-otel-antigravity"
 HOOK_EVENTS = ("PostInvocation", "Stop")
 ANTIGRAVITY_DIR_NAMES = ("antigravity", "antigravity-cli", "antigravity-ide")
 TRANSCRIPT_FILENAMES = ("transcript_full.jsonl", "transcript.jsonl")
+
+# Thinking-level segments Antigravity appends to a model id in transcripts and
+# hook payloads. They describe the request, not the model's identity: kept, they
+# split one model into several dashboard rows and miss pricing lookups. Matched
+# as whole trailing segments only, so name parts such as "flash" or "lite" are
+# never touched (same approach as internal/cursorimport.NormalizeCursorModel).
+MODEL_MODE_SEGMENTS = ("minimal", "low", "medium", "high", "xhigh")
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:4318/v1/logs"
 DEFAULT_SERVICE_NAME = "antigravity"
@@ -338,6 +348,18 @@ def transcript_model_steps(transcript_path: str, cursor: int) -> tuple:
     return steps, total
 
 
+def normalize_model(raw) -> str:
+    """Strip trailing thinking-level segments: gemini-3.8-flash-high -> gemini-3.8-flash."""
+    text = str(raw or "").strip()
+    model = text
+    while True:
+        i = model.rfind("-")
+        if i <= 0 or model[i + 1:] not in MODEL_MODE_SEGMENTS:
+            break
+        model = model[:i]
+    return model or text
+
+
 def _str_attr(key: str, val) -> dict:
     return {"key": key, "value": {"stringValue": str(val)}}
 
@@ -350,7 +372,7 @@ def _int_attr(key: str, val) -> dict:
 def map_transcript_steps(payload: dict, steps: list, prev_model_ns=None) -> list:
     """Map Antigravity model steps into Claude Code `api_request` OTLP log records."""
     conv = str(payload.get("conversationId") or "unknown")
-    fallback_model = payload.get("modelName") or "unknown"
+    fallback_model = normalize_model(payload.get("modelName")) or "unknown"
     records = []
     for step in steps:
         created_ns = step["created_ns"]
@@ -358,7 +380,7 @@ def map_transcript_steps(payload: dict, steps: list, prev_model_ns=None) -> list
         if prev_model_ns:
             duration_ms = max(0, int((created_ns - prev_model_ns) / 1_000_000))
         prev_model_ns = created_ns
-        model = step.get("model") or fallback_model
+        model = normalize_model(step.get("model")) or fallback_model
         attrs = [
             _str_attr("event.name", "api_request"),
             _int_attr("event.sequence", step["step_index"]),
