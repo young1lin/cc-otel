@@ -5,7 +5,7 @@
     "note": "Generated from BerriAI/litellm (MIT). Anthropic/Claude intentionally omitted — Claude Code reports authoritative cost_usd; cc-otel never recomputes Claude.",
     "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
     "unit": "per token",
-    "version": "2026-11-11"
+    "version": "2026-12-24"
   },
   "entries": [
     {
@@ -56,10 +56,10 @@
     },
     {
       "model": "daybreak-blue-latest",
-      "input": 0.000004,
-      "output": 0.00002,
-      "cache_read": 4e-7,
-      "cache_creation": 0.000005
+      "input": 0.000005,
+      "output": 0.00003,
+      "cache_read": 5e-7,
+      "cache_creation": 0.00000625
     },
     {
       "model": "daybreak-red-latest",
@@ -633,9 +633,15 @@
       "model": "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash-1017-us",
       "input": 4.5e-7,
       "output": 0.0000018,
-      "cache_read": 9e-9,
+      "cache_read": 9e-9
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "input": 1.5e-7,
+      "output": 6e-7,
+      "cache_read": 3e-9,
       "aliases": [
-        "deepseek-v4p1-flash-1017-us"
+        "deepseek-v4p1-flash-1214"
       ]
     },
     {
@@ -870,6 +876,15 @@
       "cache_read": 3e-8
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/models/glm-5p3-spot",
+      "input": 7e-7,
+      "output": 0.0000022,
+      "cache_read": 1.3e-7,
+      "aliases": [
+        "glm-5p3-spot"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/models/gpt-oss-120b",
       "input": 1.5e-7,
       "output": 6e-7,
@@ -903,10 +918,34 @@
       ]
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/models/hy4-flash",
+      "input": 7e-8,
+      "output": 2.81e-7,
+      "cache_read": 3e-9,
+      "aliases": [
+        "hy4-flash"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/models/inkling",
       "input": 0.000001,
       "output": 0.00000405,
       "cache_read": 1.7e-7
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/models/inkling-2-mini",
+      "input": 1.5e-7,
+      "output": 5e-7,
+      "cache_read": 1.5e-8,
+      "aliases": [
+        "inkling-2-mini"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/models/inkling-2-small",
+      "input": 3e-7,
+      "output": 0.000001,
+      "cache_read": 3e-8
     },
     {
       "model": "fireworks_ai/accounts/fireworks/models/internvl3-38b",
@@ -1285,6 +1324,15 @@
       "cache_read": 1.5e-8,
       "aliases": [
         "minimax-m3p1-flash"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/models/minimax-m4",
+      "input": 8e-7,
+      "output": 0.0000031,
+      "cache_read": 5e-8,
+      "aliases": [
+        "minimax-m4"
       ]
     },
     {
@@ -2127,6 +2175,12 @@
       "cache_read": 2.5e-7
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/models/qwen4-max",
+      "input": 0.0000015,
+      "output": 0.0000045,
+      "cache_read": 7.5e-8
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/models/qwq-32b",
       "input": 9e-7,
       "output": 9e-7,
@@ -2207,6 +2261,15 @@
       ]
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/models/ultramarine-1-flash",
+      "input": 1.5e-7,
+      "output": 5e-7,
+      "cache_read": 3e-8,
+      "aliases": [
+        "ultramarine-1-flash"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/models/ultramarine-1-flash-us",
       "input": 1.5e-7,
       "output": 5e-7,
@@ -2273,28 +2336,116 @@
       ]
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex",
+      "input": 1.5e-7,
+      "output": 6e-7,
+      "cache_read": 3e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1017-flex"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex-spot",
+      "input": 7.5e-8,
+      "output": 3e-7,
+      "cache_read": 1.5e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1017-flex-spot"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-spot",
-      "input": 2.1e-7,
-      "output": 8.4e-7,
-      "cache_read": 4.2e-9,
+      "input": 1.5e-7,
+      "output": 6e-7,
+      "cache_read": 3e-9,
       "aliases": [
         "deepseek-v4p1-flash-1017-spot"
       ]
     },
     {
       "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast",
-      "input": 0.0000024,
-      "output": 0.0000096,
-      "cache_read": 4.8e-8,
+      "input": 0.0000012,
+      "output": 0.0000048,
+      "cache_read": 2.4e-8,
       "aliases": [
         "deepseek-v4p1-flash-1017-ultrafast"
       ]
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
+      "input": 4.5e-7,
+      "output": 0.0000018,
+      "cache_read": 9e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1017-us"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us-spot",
+      "input": 2.25e-7,
+      "output": 9e-7,
+      "cache_read": 4.5e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1017-us-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex",
+      "input": 7.5e-8,
+      "output": 6e-7,
+      "aliases": [
+        "deepseek-v4p1-flash-1214-flex"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex-spot",
+      "input": 3.75e-8,
+      "output": 3e-7,
+      "aliases": [
+        "deepseek-v4p1-flash-1214-flex-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-spot",
+      "input": 7.5e-8,
+      "output": 3e-7,
+      "cache_read": 1.5e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1214-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
+      "input": 3.75e-7,
+      "output": 0.0000015,
+      "cache_read": 7.5e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1214-ultrafast"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us",
+      "input": 1.875e-7,
+      "output": 7.5e-7,
+      "cache_read": 3.75e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1214-us"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us-spot",
+      "input": 9.375e-8,
+      "output": 3.75e-7,
+      "cache_read": 1.875e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-1214-us-spot"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-spot",
-      "input": 2.1e-7,
-      "output": 8.4e-7,
-      "cache_read": 4.2e-9,
+      "input": 1.5e-7,
+      "output": 6e-7,
+      "cache_read": 3e-9,
       "aliases": [
         "deepseek-v4p1-flash-spot"
       ]
@@ -2304,6 +2455,24 @@
       "input": 4.5e-7,
       "output": 0.0000018,
       "cache_read": 9e-9
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-us-spot",
+      "input": 2.25e-7,
+      "output": 9e-7,
+      "cache_read": 4.5e-9,
+      "aliases": [
+        "deepseek-v4p1-flash-us-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/ember-1-spot",
+      "input": 0.0000015,
+      "output": 0.0000075,
+      "cache_read": 1.5e-7,
+      "aliases": [
+        "ember-1-spot"
+      ]
     },
     {
       "model": "fireworks_ai/accounts/fireworks/routers/glm-5p1-fast",
@@ -2330,25 +2499,94 @@
       "cache_read": 3.9e-7
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-flex",
+      "input": 7.5e-8,
+      "output": 2.5e-7,
+      "cache_read": 1.5e-8,
+      "aliases": [
+        "glm-5p3-flash-flex"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-flex-spot",
+      "input": 3.75e-8,
+      "output": 1.25e-7,
+      "cache_read": 7.5e-9,
+      "aliases": [
+        "glm-5p3-flash-flex-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-spot",
+      "input": 7.5e-8,
+      "output": 2.5e-7,
+      "cache_read": 1.5e-8,
+      "aliases": [
+        "glm-5p3-flash-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-ultrafast",
+      "input": 3.75e-7,
+      "output": 0.00000125,
+      "cache_read": 7.5e-8,
+      "aliases": [
+        "glm-5p3-flash-ultrafast"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-us",
       "input": 2.25e-7,
       "output": 7.5e-7,
       "cache_read": 4.5e-8
     },
     {
-      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-spot",
-      "input": 9.8e-7,
-      "output": 0.00000308,
-      "cache_read": 1.82e-7,
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flash-us-spot",
+      "input": 1.125e-7,
+      "output": 3.75e-7,
+      "cache_read": 2.25e-8,
       "aliases": [
-        "glm-5p3-spot"
+        "glm-5p3-flash-us-spot"
       ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flex",
+      "input": 7e-7,
+      "output": 0.0000022,
+      "cache_read": 1.3e-7,
+      "aliases": [
+        "glm-5p3-flex"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-flex-spot",
+      "input": 3.5e-7,
+      "output": 0.0000011,
+      "cache_read": 6.5e-8,
+      "aliases": [
+        "glm-5p3-flex-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-spot",
+      "input": 7e-7,
+      "output": 0.0000022,
+      "cache_read": 1.3e-7
     },
     {
       "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-us",
       "input": 0.0000021,
       "output": 0.0000066,
       "cache_read": 3.9e-7
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/glm-5p3-us-spot",
+      "input": 0.00000105,
+      "output": 0.0000033,
+      "cache_read": 1.95e-7,
+      "aliases": [
+        "glm-5p3-us-spot"
+      ]
     },
     {
       "model": "fireworks_ai/accounts/fireworks/routers/glm-fast-latest",
@@ -2375,6 +2613,24 @@
       "cache_read": 2.6e-7,
       "aliases": [
         "glm-latest"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/hy4-flash-spot",
+      "input": 3.5e-8,
+      "output": 1.405e-7,
+      "cache_read": 1.5e-9,
+      "aliases": [
+        "hy4-flash-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/inkling-2-mini-spot",
+      "input": 7.5e-8,
+      "output": 2.5e-7,
+      "cache_read": 7.5e-9,
+      "aliases": [
+        "inkling-2-mini-spot"
       ]
     },
     {
@@ -2406,9 +2662,9 @@
     },
     {
       "model": "fireworks_ai/accounts/fireworks/routers/kimi-k3-spot",
-      "input": 0.0000021,
-      "output": 0.0000105,
-      "cache_read": 2.1e-7,
+      "input": 0.0000015,
+      "output": 0.0000075,
+      "cache_read": 1.5e-7,
       "aliases": [
         "kimi-k3-spot"
       ]
@@ -2420,10 +2676,55 @@
       "cache_read": 4.5e-7
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/routers/kimi-k3-us-spot",
+      "input": 0.00000225,
+      "output": 0.00001125,
+      "cache_read": 2.25e-7,
+      "aliases": [
+        "kimi-k3-us-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/kimi-k3p1-pro-spot",
+      "input": 0.000001,
+      "output": 0.000005,
+      "cache_read": 1e-7,
+      "aliases": [
+        "kimi-k3p1-pro-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/kimi-k3p1-pro-ultrafast",
+      "input": 0.000005,
+      "output": 0.000025,
+      "cache_read": 5e-7,
+      "aliases": [
+        "kimi-k3p1-pro-ultrafast"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/kimi-k3p1-pro-us",
+      "input": 0.0000025,
+      "output": 0.0000125,
+      "cache_read": 2.5e-7,
+      "aliases": [
+        "kimi-k3p1-pro-us"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/kimi-k3p1-pro-us-spot",
+      "input": 0.00000125,
+      "output": 0.00000625,
+      "cache_read": 1.25e-7,
+      "aliases": [
+        "kimi-k3p1-pro-us-spot"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/routers/kimi-latest",
-      "input": 0.000003,
-      "output": 0.000015,
-      "cache_read": 3e-7,
+      "input": 0.000002,
+      "output": 0.00001,
+      "cache_read": 2e-7,
       "aliases": [
         "kimi-latest"
       ]
@@ -2438,6 +2739,42 @@
       ]
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/routers/minimax-m3p1-flash-spot",
+      "input": 7.5e-8,
+      "output": 3e-7,
+      "cache_read": 7.5e-9,
+      "aliases": [
+        "minimax-m3p1-flash-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/muse-spark-open-spot",
+      "input": 6.25e-7,
+      "output": 0.000002125,
+      "cache_read": 7.5e-8,
+      "aliases": [
+        "muse-spark-open-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/nemotron-3-ultra-nvfp4-spot",
+      "input": 3e-7,
+      "output": 0.0000012,
+      "cache_read": 6e-8,
+      "aliases": [
+        "nemotron-3-ultra-nvfp4-spot"
+      ]
+    },
+    {
+      "model": "fireworks_ai/accounts/fireworks/routers/nemotron-lightning-3p5-30b-a3b-spot",
+      "input": 2.5e-8,
+      "output": 1e-7,
+      "cache_read": 5e-9,
+      "aliases": [
+        "nemotron-lightning-3p5-30b-a3b-spot"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/routers/qwen-max-latest",
       "input": 0.000002,
       "output": 0.000006,
@@ -2447,10 +2784,19 @@
       ]
     },
     {
+      "model": "fireworks_ai/accounts/fireworks/routers/qwen4-max-spot",
+      "input": 7.5e-7,
+      "output": 0.00000225,
+      "cache_read": 3.75e-8,
+      "aliases": [
+        "qwen4-max-spot"
+      ]
+    },
+    {
       "model": "fireworks_ai/accounts/fireworks/routers/spot-deepseek-v4-flash",
-      "input": 1.05e-7,
-      "output": 2.1e-7,
-      "cache_read": 2.1e-8,
+      "input": 7e-8,
+      "output": 1.4e-7,
+      "cache_read": 1.4e-8,
       "aliases": [
         "spot-deepseek-v4-flash"
       ]
@@ -3214,10 +3560,10 @@
     },
     {
       "model": "gpt-5.6",
-      "input": 0.000004,
-      "output": 0.00002,
-      "cache_read": 4e-7,
-      "cache_creation": 0.000005
+      "input": 0.000005,
+      "output": 0.00003,
+      "cache_read": 5e-7,
+      "cache_creation": 0.00000625
     },
     {
       "model": "gpt-5.6-cyber",
@@ -3235,10 +3581,10 @@
     },
     {
       "model": "gpt-5.6-sol",
-      "input": 0.000004,
-      "output": 0.00002,
-      "cache_read": 4e-7,
-      "cache_creation": 0.000005
+      "input": 0.000005,
+      "output": 0.00003,
+      "cache_read": 5e-7,
+      "cache_creation": 0.00000625
     },
     {
       "model": "gpt-5.6-terra",
@@ -3253,6 +3599,12 @@
       "output": 0.00005,
       "cache_read": 0.000001,
       "cache_creation": 0.0000125
+    },
+    {
+      "model": "gpt-6-astra-healthcare",
+      "input": 0.00001,
+      "output": 0.00005,
+      "cache_read": 0.000001
     },
     {
       "model": "gpt-6-astra-law",
@@ -3275,11 +3627,18 @@
       "cache_creation": 1.25e-7
     },
     {
+      "model": "gpt-6-luna-healthcare",
+      "input": 1e-7,
+      "output": 5e-7,
+      "cache_read": 1e-8,
+      "cache_creation": 1.25e-7
+    },
+    {
       "model": "gpt-6-rosalind",
-      "input": 0.000015,
-      "output": 0.000075,
-      "cache_read": 0.0000015,
-      "cache_creation": 0.00001875
+      "input": 0.00001,
+      "output": 0.00005,
+      "cache_read": 0.000001,
+      "cache_creation": 0.0000125
     },
     {
       "model": "gpt-6-sol",
@@ -3296,11 +3655,87 @@
       "cache_creation": 0.0000025
     },
     {
+      "model": "gpt-6.1-sol-healthcare",
+      "input": 0.000002,
+      "output": 0.00001,
+      "cache_read": 1e-7
+    },
+    {
       "model": "gpt-6.1-terra",
       "input": 0.000001,
       "output": 0.000005,
       "cache_read": 5e-8,
       "cache_creation": 0.00000125
+    },
+    {
+      "model": "gpt-6.1-terra-healthcare",
+      "input": 0.000001,
+      "output": 0.000005,
+      "cache_read": 5e-8,
+      "cache_creation": 0.00000125
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
+    },
+    {
+      "model": "gpt-6.2-astra-healthcare",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
+    },
+    {
+      "model": "gpt-6.2-astra-law",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
+    },
+    {
+      "model": "gpt-6.2-cyber",
+      "input": 0.00004,
+      "output": 0.0002,
+      "cache_read": 0.000002,
+      "cache_creation": 0.00005
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "input": 0.000002,
+      "output": 0.00001,
+      "cache_read": 1e-7,
+      "cache_creation": 0.0000025
+    },
+    {
+      "model": "gpt-6.2-sol-healthcare",
+      "input": 0.000002,
+      "output": 0.00001,
+      "cache_read": 1e-7,
+      "cache_creation": 0.0000025
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
+    },
+    {
+      "model": "gpt-6.3-astra-healthcare",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
+    },
+    {
+      "model": "gpt-6.3-astra-law",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
     },
     {
       "model": "gpt-audio",
@@ -3334,10 +3769,10 @@
     },
     {
       "model": "gpt-daybreak-blue-latest",
-      "input": 0.000004,
-      "output": 0.00002,
-      "cache_read": 4e-7,
-      "cache_creation": 0.000005
+      "input": 0.000005,
+      "output": 0.00003,
+      "cache_read": 5e-7,
+      "cache_creation": 0.00000625
     },
     {
       "model": "gpt-daybreak-red-latest",
@@ -3376,21 +3811,21 @@
     },
     {
       "model": "groq/openai/gpt-oss-120b",
-      "input": 1.5e-7,
-      "output": 6e-7,
-      "cache_read": 7.5e-8
+      "input": 3.3e-7,
+      "output": 7.1e-7,
+      "cache_read": 1.65e-7
     },
     {
       "model": "groq/openai/gpt-oss-20b",
-      "input": 7.5e-8,
-      "output": 3e-7,
-      "cache_read": 3.75e-8
+      "input": 1.7e-7,
+      "output": 3.6e-7,
+      "cache_read": 9e-8
     },
     {
       "model": "groq/openai/gpt-oss-safeguard-20b",
-      "input": 7.5e-8,
-      "output": 3e-7,
-      "cache_read": 3.7e-8,
+      "input": 1.7e-7,
+      "output": 3.6e-7,
+      "cache_read": 9e-8,
       "aliases": [
         "gpt-oss-safeguard-20b"
       ]
@@ -3440,6 +3875,15 @@
       ]
     },
     {
+      "model": "mistral/deepseek-v4-1-flash-1214",
+      "input": 3e-7,
+      "output": 0.0000012,
+      "cache_read": 7e-9,
+      "aliases": [
+        "deepseek-v4-1-flash-1214"
+      ]
+    },
+    {
       "model": "mistral/devstral-latest",
       "input": 4e-7,
       "output": 0.000002,
@@ -3473,6 +3917,15 @@
       "cache_read": 1.4e-7,
       "aliases": [
         "glm-5-2"
+      ]
+    },
+    {
+      "model": "mistral/glm-5-latest",
+      "input": 0.0000014,
+      "output": 0.0000044,
+      "cache_read": 1.4e-7,
+      "aliases": [
+        "glm-5-latest"
       ]
     },
     {
@@ -3575,6 +4028,42 @@
       ]
     },
     {
+      "model": "mistral/mistral-5-0-flash",
+      "input": 2.1e-7,
+      "output": 6e-7,
+      "cache_read": 2.5e-8,
+      "aliases": [
+        "mistral-5-0-flash"
+      ]
+    },
+    {
+      "model": "mistral/mistral-5-0-nano",
+      "input": 1.05e-7,
+      "output": 3e-7,
+      "cache_read": 1.25e-8,
+      "aliases": [
+        "mistral-5-0-nano"
+      ]
+    },
+    {
+      "model": "mistral/mistral-5-flash",
+      "input": 2.1e-7,
+      "output": 6e-7,
+      "cache_read": 2.5e-8,
+      "aliases": [
+        "mistral-5-flash"
+      ]
+    },
+    {
+      "model": "mistral/mistral-5-nano",
+      "input": 1.05e-7,
+      "output": 3e-7,
+      "cache_read": 1.25e-8,
+      "aliases": [
+        "mistral-5-nano"
+      ]
+    },
+    {
       "model": "mistral/mistral-code-agent-latest",
       "input": 4e-7,
       "output": 0.000002,
@@ -3639,9 +4128,9 @@
     },
     {
       "model": "mistral/mistral-large-latest",
-      "input": 5e-7,
-      "output": 0.0000015,
-      "cache_read": 5e-8,
+      "input": 7e-7,
+      "output": 0.0000021,
+      "cache_read": 7e-8,
       "aliases": [
         "mistral-large-latest"
       ]
@@ -3784,7 +4273,7 @@
     {
       "model": "mistral/voxtral-small-2507",
       "input": 1e-7,
-      "output": 4e-7,
+      "output": 3e-7,
       "cache_read": 1e-8,
       "aliases": [
         "voxtral-small-2507"
@@ -3793,7 +4282,7 @@
     {
       "model": "mistral/voxtral-small-latest",
       "input": 1e-7,
-      "output": 4e-7,
+      "output": 3e-7,
       "cache_read": 1e-8,
       "aliases": [
         "voxtral-small-latest"
@@ -3833,6 +4322,15 @@
       "cache_read": 3e-8,
       "aliases": [
         "zai-glm-5-3-flash"
+      ]
+    },
+    {
+      "model": "mistral/zai-glm-5-4",
+      "input": 0.0000014,
+      "output": 0.0000044,
+      "cache_read": 1.8e-7,
+      "aliases": [
+        "zai-glm-5-4"
       ]
     },
     {
@@ -4050,6 +4548,32 @@
       "cache_read": 5e-7
     },
     {
+      "model": "openrouter/deepseek/deepseek-v4-flash",
+      "input": 9e-8,
+      "output": 1.8e-7,
+      "cache_read": 1.8e-8
+    },
+    {
+      "model": "openrouter/deepseek/deepseek-v4-pro",
+      "input": 9e-7,
+      "output": 0.0000015,
+      "cache_read": 2e-7
+    },
+    {
+      "model": "openrouter/openai/gpt-6.2-astra",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
+    },
+    {
+      "model": "openrouter/openai/gpt-6.2-sol",
+      "input": 0.000002,
+      "output": 0.00001,
+      "cache_read": 1e-7,
+      "cache_creation": 0.0000025
+    },
+    {
       "model": "perplexity/codellama-34b-instruct",
       "input": 3.5e-7,
       "output": 0.0000014,
@@ -4169,19 +4693,22 @@
       "model": "perplexity/openai/gpt-5.6-luna",
       "input": 2e-7,
       "output": 0.0000012,
-      "cache_read": 2e-8
+      "cache_read": 2e-8,
+      "cache_creation": 2.5e-7
     },
     {
       "model": "perplexity/openai/gpt-5.6-sol",
-      "input": 0.000004,
-      "output": 0.00002,
-      "cache_read": 4e-7
+      "input": 0.000005,
+      "output": 0.00003,
+      "cache_read": 5e-7,
+      "cache_creation": 0.00000625
     },
     {
       "model": "perplexity/openai/gpt-5.6-terra",
       "input": 0.000002,
       "output": 0.000012,
-      "cache_read": 2e-7
+      "cache_read": 2e-7,
+      "cache_creation": 0.0000025
     },
     {
       "model": "perplexity/openai/gpt-6-astra",
@@ -4194,19 +4721,43 @@
       "model": "perplexity/openai/gpt-6-luna",
       "input": 1e-7,
       "output": 5e-7,
-      "cache_read": 1e-8
+      "cache_read": 1e-8,
+      "cache_creation": 1.25e-7
     },
     {
       "model": "perplexity/openai/gpt-6-sol",
       "input": 0.000002,
       "output": 0.00001,
-      "cache_read": 2e-7
+      "cache_read": 2e-7,
+      "cache_creation": 0.0000025
     },
     {
       "model": "perplexity/openai/gpt-6.1-sol",
       "input": 0.000002,
       "output": 0.00001,
-      "cache_read": 1e-7
+      "cache_read": 1e-7,
+      "cache_creation": 0.0000025
+    },
+    {
+      "model": "perplexity/openai/gpt-6.1-terra",
+      "input": 0.000001,
+      "output": 0.000005,
+      "cache_read": 5e-8,
+      "cache_creation": 0.00000125
+    },
+    {
+      "model": "perplexity/openai/gpt-6.2-astra",
+      "input": 0.000008,
+      "output": 0.00004,
+      "cache_read": 4e-7,
+      "cache_creation": 0.00001
+    },
+    {
+      "model": "perplexity/openai/gpt-6.2-sol",
+      "input": 0.000002,
+      "output": 0.00001,
+      "cache_read": 1e-7,
+      "cache_creation": 0.0000025
     },
     {
       "model": "perplexity/perplexity/deepseek-v4-flash-0731",
@@ -4404,7 +4955,8 @@
       "model": "perplexity/xai/grok-4.7",
       "input": 0.000002,
       "output": 0.000006,
-      "cache_read": 5e-7
+      "cache_read": 5e-7,
+      "cache_creation": 0.000002
     },
     {
       "model": "together-ai-21.1b-41b",
@@ -4501,6 +5053,51 @@
       "cache_read": 6e-9,
       "aliases": [
         "deepseek-v4.1-flash-1017"
+      ]
+    },
+    {
+      "model": "together_ai/deepseek-ai/deepseek-v4.1-flash-1017-fast",
+      "input": 6e-7,
+      "output": 0.0000024,
+      "cache_read": 1.2e-8,
+      "aliases": [
+        "deepseek-v4.1-flash-1017-fast"
+      ]
+    },
+    {
+      "model": "together_ai/deepseek-ai/deepseek-v4.1-flash-1017-spot",
+      "input": 2e-7,
+      "output": 8e-7,
+      "cache_read": 4e-9,
+      "aliases": [
+        "deepseek-v4.1-flash-1017-spot"
+      ]
+    },
+    {
+      "model": "together_ai/deepseek-ai/deepseek-v4.1-flash-1214",
+      "input": 2.4e-7,
+      "output": 9.6e-7,
+      "cache_read": 4.8e-9,
+      "aliases": [
+        "deepseek-v4.1-flash-1214"
+      ]
+    },
+    {
+      "model": "together_ai/deepseek-ai/deepseek-v4.1-flash-1214-fast",
+      "input": 4.8e-7,
+      "output": 0.00000192,
+      "cache_read": 9.6e-9,
+      "aliases": [
+        "deepseek-v4.1-flash-1214-fast"
+      ]
+    },
+    {
+      "model": "together_ai/deepseek-ai/deepseek-v4.1-flash-1214-spot",
+      "input": 6e-8,
+      "output": 2.4e-7,
+      "cache_read": 1.2e-9,
+      "aliases": [
+        "deepseek-v4.1-flash-1214-spot"
       ]
     },
     {
@@ -4892,6 +5489,15 @@
       ]
     },
     {
+      "model": "together_ai/qwen/qwen4-max",
+      "input": 0.0000015,
+      "output": 0.0000045,
+      "cache_read": 7.5e-8,
+      "aliases": [
+        "qwen4-max"
+      ]
+    },
+    {
       "model": "together_ai/reflection/beam-1.0-501b-a23b",
       "input": 4e-7,
       "output": 0.0000012,
@@ -4910,12 +5516,45 @@
       ]
     },
     {
+      "model": "together_ai/stepfun-ai/step-5",
+      "input": 0.000001,
+      "output": 0.0000027,
+      "cache_read": 1e-7,
+      "aliases": [
+        "step-5"
+      ]
+    },
+    {
+      "model": "together_ai/tencent/hy4",
+      "input": 8.34e-7,
+      "output": 0.000002501,
+      "cache_read": 4.2e-8,
+      "aliases": [
+        "hy4"
+      ]
+    },
+    {
+      "model": "together_ai/thinkingmachines/inkling",
+      "input": 0.000001,
+      "output": 0.00000405,
+      "cache_read": 1.7e-7
+    },
+    {
       "model": "together_ai/thinkingmachines/inkling",
       "input": 0.000001,
       "output": 0.00000405,
       "cache_read": 1.7e-7,
       "aliases": [
         "inkling"
+      ]
+    },
+    {
+      "model": "together_ai/thinkingmachines/inkling-2-small",
+      "input": 3e-7,
+      "output": 0.000001,
+      "cache_read": 3e-8,
+      "aliases": [
+        "inkling-2-small"
       ]
     },
     {
@@ -4967,9 +5606,9 @@
     },
     {
       "model": "together_ai/zai-org/glm-5.3",
-      "input": 0.0000014,
-      "output": 0.0000044,
-      "cache_read": 2.6e-7
+      "input": 0.00000126,
+      "output": 0.00000396,
+      "cache_read": 2.34e-7
     },
     {
       "model": "together_ai/zai-org/glm-5.3-flash",
@@ -4978,12 +5617,57 @@
       "cache_read": 3e-8
     },
     {
+      "model": "vertex_ai/deep-research-preview-04-2026",
+      "input": 0.000002,
+      "output": 0.000012,
+      "cache_read": 2e-7,
+      "aliases": [
+        "deep-research-preview-04-2026"
+      ]
+    },
+    {
       "model": "vertex_ai/gemma-4-26b-a4b-it",
       "input": 1.5e-7,
       "output": 6e-7,
       "cache_read": 1.5e-8,
       "aliases": [
         "gemma-4-26b-a4b-it"
+      ]
+    },
+    {
+      "model": "vertex_ai/meta/muse-ember-1.0",
+      "input": 1e-7,
+      "output": 5e-7,
+      "cache_read": 4e-9,
+      "aliases": [
+        "muse-ember-1.0"
+      ]
+    },
+    {
+      "model": "vertex_ai/meta/muse-ember-1.1",
+      "input": 7e-8,
+      "output": 3.5e-7,
+      "cache_read": 2e-9,
+      "aliases": [
+        "muse-ember-1.1"
+      ]
+    },
+    {
+      "model": "vertex_ai/meta/muse-spark-1.3",
+      "input": 0.00000125,
+      "output": 0.00000425,
+      "cache_read": 1.5e-7,
+      "aliases": [
+        "muse-spark-1.3"
+      ]
+    },
+    {
+      "model": "vertex_ai/meta/muse-wonder-1.0",
+      "input": 0.000004,
+      "output": 0.00002,
+      "cache_read": 2e-7,
+      "aliases": [
+        "muse-wonder-1.0"
       ]
     },
     {
@@ -5368,12 +6052,30 @@
       ]
     },
     {
+      "model": "xai/grok-4.6-latest",
+      "input": 0.000002,
+      "output": 0.000006,
+      "cache_read": 5e-7,
+      "aliases": [
+        "grok-4.6-latest"
+      ]
+    },
+    {
       "model": "xai/grok-4.7",
       "input": 0.000002,
       "output": 0.000006,
       "cache_read": 5e-7,
       "aliases": [
         "grok-4.7"
+      ]
+    },
+    {
+      "model": "xai/grok-4.7-latest",
+      "input": 0.000002,
+      "output": 0.000006,
+      "cache_read": 5e-7,
+      "aliases": [
+        "grok-4.7-latest"
       ]
     },
     {

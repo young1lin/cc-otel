@@ -4,11 +4,15 @@
 
 This project follows a lightweight changelog format (Keep a Changelog inspired), optimized for a small, fast-moving tool.
 
-## [Unreleased]
+## [v0.3.1] - 2026-12-24
 
 ### Added
 
 - **Antigravity usage hook (Antigravity-only)**: added a zero-dependency Python hook script `scripts/antigravity-usage-hook.py` (with unit tests `scripts/antigravity-usage-hook_test.py` and setup guide `skills/otel-setup/antigravity-setup.md`) for Antigravity `PostInvocation` / `Stop` events, sweeping `transcript_full.jsonl` (or `transcript.jsonl`) and posting `api_request` logs to `:4318/v1/logs` with `service.name="antigravity"`. Enforces three-layer Antigravity-only validation (camelCase hook contract, `~/.gemini/antigravity*` path containment, and Antigravity step schema), decodes stdin as UTF-8 bytes on Windows, strips prompts/tool I/O, and commits per-conversation cursors under `~/.gemini/state/cc-otel-hook/` only after HTTP `2xx` with zero rejected records. Before export it strips the trailing thinking-level segment from the model id (`gemini-3.8-flash-high` / `gemini-4-neon-xhigh` → `gemini-3.8-flash` / `gemini-4-neon`; whole-segment match on `-minimal` / `-low` / `-medium` / `-high` / `-xhigh` only, so name parts such as `flash` are untouched), keeping one model on one dashboard and pricing-table row.
+
+### Changed
+
+- **Pricing seed**: refreshed the embedded offline price snapshot (`internal/pricing/embed/seed.json`) to the 2026-12-24 upstream version (725 → 808 entries: 83 added, 27 repriced, 0 removed). The seed is written only on first boot, so existing installs keep their `model_pricing` table untouched.
 
 ## [v0.3.0] - 2026-12-18
 
